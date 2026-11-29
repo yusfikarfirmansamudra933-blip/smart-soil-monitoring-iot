@@ -28,7 +28,7 @@ Aplikasi web profesional bergaya **Industrial IoT** untuk memantau kondisi tanah
 
 ## Arsitektur & Struktur Direktori Proyek
 
-Seluruh kode sumber aplikasi web, basis data, firmware mikrokontroler, desain PCB, serta *pipeline* aset animasi 3D diorganisasikan secara modular dalam satu repositori terpadu:
+Seluruh kode sumber aplikasi web, basis data, firmware mikrokontroler, serta desain PCB diorganisasikan secara modular dalam satu repositori terpadu:
 
 ```text
 smart-soil-monitoring-iot/
@@ -55,14 +55,6 @@ smart-soil-monitoring-iot/
 │   └── eagle/
 │       ├── generate_eagle_project.py      # Script Python generator otomatis file .sch & .brd
 │       └── smart_soil_iot/                # Output skematik (.sch) & board PCB (.brd) siap pakai
-├── blender/                               # Pipeline Python Video Animasi Promosi 3D (Blender EEVEE)
-│   ├── README.md                          # Panduan eksekusi pipeline audio, tekstur UI, & render 3D
-│   ├── generate_audio.py                  # Generator voiceover TTS Bahasa Indonesia, BGM, & timings.json
-│   ├── generate_ui_textures.py            # Generator kartu UI frosted-glass 2x supersampled (Pillow)
-│   ├── create_promo_animation.py          # Builder adegan 3D & koreografi kamera otomatis Blender
-│   ├── audio/                             # Klip suara narasi, metadata frame, & master audio WAV
-│   ├── textures_v3/                       # Tekstur kartu UI Frosted Glass aktif untuk adegan 3D
-│   └── output/                            # Hasil akhir video MP4 & grid pratinjau adegan
 ├── .editorconfig                          # Standarisasi indentasi lintas bahasa (TS/CSS/SQL/C++/Python)
 ├── .prettierrc.json                       # Konfigurasi format kode otomatis proyek
 ├── next.config.mjs                        # Konfigurasi Next.js & HTTP Security Headers
@@ -70,10 +62,9 @@ smart-soil-monitoring-iot/
 └── package.json                           # Dependensi dan skrip npm proyek
 ```
 
-Dokumentasi khusus untuk sub-modul firmware, rekayasa perangkat keras, dan animasi 3D:
+Dokumentasi khusus untuk sub-modul firmware dan rekayasa perangkat keras:
 - **Arsitektur Firmware ESP32-S3 N16R8**: [firmware/README.md](firmware/README.md)
 - **Desain Skematik & PCB EAGLE**: [hardware/README.md](hardware/README.md)
-- **Pipeline Animasi Promosi 3D Blender**: [blender/README.md](blender/README.md)
 
 ---
 

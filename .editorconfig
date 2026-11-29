@@ -21,7 +21,7 @@ indent_size = 2
 indent_style = space
 indent_size = 2
 
-# Python Tooling (Hardware PCB EAGLE & Blender 3D Pipeline — PEP 8)
+# Python Tooling (Hardware PCB EAGLE — PEP 8)
 [*.py]
 indent_style = space
 indent_size = 4

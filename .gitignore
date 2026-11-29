@@ -31,10 +31,6 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# ─── Blender Auto-Backup Files ──────────────────────────────────────────────
-*.blend1
-*.blend2
-
 # ─── Logs & OS Metadata ─────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
