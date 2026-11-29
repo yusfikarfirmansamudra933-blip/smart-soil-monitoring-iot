@@ -28,7 +28,7 @@ Aplikasi web profesional bergaya **Industrial IoT** untuk memantau kondisi tanah
 
 ## Arsitektur & Struktur Direktori Proyek
 
-Seluruh kode sumber aplikasi web, basis data, firmware mikrokontroler, serta desain PCB diorganisasikan secara modular dalam satu repositori terpadu:
+Seluruh kode sumber aplikasi web, basis data, serta firmware mikrokontroler diorganisasikan secara modular dalam satu repositori terpadu:
 
 ```text
 smart-soil-monitoring-iot/
@@ -50,11 +50,6 @@ smart-soil-monitoring-iot/
 │       ├── modem_quota_reader.h           # Pembaca SMS sisa kuota/pulsa pada MiFi 4G ZTE MF90
 │       ├── offline_logger.h               # Penyimpanan antrean offline otomatis di 16MB Flash (LittleFS)
 │       └── local_portal.h                 # Portal konfigurasi WiFi lokal tanpa laptop (SoftAP / mDNS)
-├── hardware/                              # Skematik & Layout PCB Autodesk EAGLE (150 mm × 90 mm)
-│   ├── README.md                          # Dokumentasi desain papan sirkuit & tata letak zona komponen
-│   └── eagle/
-│       ├── generate_eagle_project.py      # Script Python generator otomatis file .sch & .brd
-│       └── smart_soil_iot/                # Output skematik (.sch) & board PCB (.brd) siap pakai
 ├── .editorconfig                          # Standarisasi indentasi lintas bahasa (TS/CSS/SQL/C++/Python)
 ├── .prettierrc.json                       # Konfigurasi format kode otomatis proyek
 ├── next.config.mjs                        # Konfigurasi Next.js & HTTP Security Headers
@@ -62,9 +57,8 @@ smart-soil-monitoring-iot/
 └── package.json                           # Dependensi dan skrip npm proyek
 ```
 
-Dokumentasi khusus untuk sub-modul firmware dan rekayasa perangkat keras:
+Dokumentasi khusus untuk sub-modul firmware:
 - **Arsitektur Firmware ESP32-S3 N16R8**: [firmware/README.md](firmware/README.md)
-- **Desain Skematik & PCB EAGLE**: [hardware/README.md](hardware/README.md)
 
 ---
 
