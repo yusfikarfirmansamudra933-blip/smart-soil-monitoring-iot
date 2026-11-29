@@ -1,142 +1,36 @@
-import { NextRequest, NextResponse } from "next/server";
-import { DEFAULT_DEVICE_ID, supabase } from "@/lib/supabase";
-import { DEFAULT_CONFIG } from "@/lib/default-config";
+/**
+ * @file ai/chat/route.ts
+ * @description Endpoint `POST /api/v1/ai/chat` untuk Asisten AI Agronomi & Dokter Daun.
+ * Menggabungkan pembacaan sensor real-time ESP32-S3 (`is_demo: false`), analisis piksel
+ * warna foto daun, LLM Vision cloud, dan fallback Mesin Pakar Agronomi Lokal, serta
+ * memperbarui target ideal tanaman otomatis apabila petani memilih komoditas baru.
+ */
+
+import { NextRequest } from "next/server";
 import {
   LeafColorMetrics,
   runLocalAgronomyExpert,
 } from "@/lib/agronomy-expert";
+import {
+  buildClampedCropConfigUpdate,
+  callKeylessCloudAgronomist,
+  formatDeviceConfigContext,
+  formatExpertReferenceHint,
+  formatLiveSensorContext,
+} from "@/lib/ai-agronomist";
+import {
+  getErrorMessage,
+  isTimestampStale,
+  jsonError,
+  jsonOk,
+  LIVE_SENSOR_WINDOW_MS,
+  resolveDeviceId,
+} from "@/lib/api-utils";
+import { DEFAULT_CONFIG } from "@/lib/default-config";
+import { supabase } from "@/lib/supabase";
 import { SoilTelemetryRecord } from "@/lib/types";
 
-interface AiStructuredDecision {
-  should_update_crop: boolean;
-  crop_name: string;
-  ph_min: number;
-  ph_max: number;
-  moisture_min: number;
-  moisture_max: number;
-  temp_min: number;
-  temp_max: number;
-  reply: string;
-}
-
-const clamp = (val: number, min: number, max: number) =>
-  Math.max(min, Math.min(max, val));
-
-function extractJsonObject(raw: string): AiStructuredDecision | null {
-  try {
-    const cleaned = raw
-      .replace(/^```json\s*/i, "")
-      .replace(/^```\s*/i, "")
-      .replace(/```$/i, "")
-      .trim();
-    const start = cleaned.indexOf("{");
-    const end = cleaned.lastIndexOf("}");
-    if (start < 0 || end <= start) return null;
-    const parsed = JSON.parse(cleaned.slice(start, end + 1));
-    if (
-      typeof parsed.should_update_crop !== "boolean" ||
-      typeof parsed.reply !== "string" ||
-      !parsed.reply.trim()
-    ) {
-      return null;
-    }
-    return {
-      should_update_crop: parsed.should_update_crop,
-      crop_name: String(parsed.crop_name || "Umum"),
-      ph_min: Number(parsed.ph_min ?? 6.0),
-      ph_max: Number(parsed.ph_max ?? 7.0),
-      moisture_min: Number(parsed.moisture_min ?? 50),
-      moisture_max: Number(parsed.moisture_max ?? 75),
-      temp_min: Number(parsed.temp_min ?? 20),
-      temp_max: Number(parsed.temp_max ?? 30),
-      reply: parsed.reply.trim(),
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function callKeylessCloudAgronomist(
-  userMessage: string,
-  history: Array<{ role: string; content: string }>,
-  sensorContext: string,
-  currentConfigContext: string,
-  expertReferenceHint: string,
-  imageBase64?: string | null
-): Promise<AiStructuredDecision | null> {
-  const systemPrompt = `Anda adalah Asisten AI Agronomi & Dokter Daun Tanaman pada sistem Smart Soil Monitoring IoT berbasis ESP32-S3.
-Anda BISA menjawab semua konsultasi pertanian (tanaman apa saja, pupuk, hama, penyakit, olah tanah) SERTA menganalisis foto daun tanaman yang diunggah petani dengan menggabungkan kondisi sensor tanah real-time!
-
-ATURAN WAJIB OUTPUT:
-Balas HANYA dalam format JSON valid persis struktur ini:
-{
-  "should_update_crop": boolean,
-  "crop_name": "Nama Tanaman Singkat",
-  "ph_min": number,
-  "ph_max": number,
-  "moisture_min": number,
-  "moisture_max": number,
-  "temp_min": number,
-  "temp_max": number,
-  "reply": "Jawaban lengkap berbahasa Indonesia yang ramah & rapi (gunakan **tebal** dan daftar poin - )"
-}
-
-Ketentuan:
-1. Set "should_update_crop": true HANYA jika petani menyebutkan ingin menanam/mengganti target tanaman tertentu. Jika sedang konsultasi foto daun / pupuk / hama tanaman aktif, set "should_update_crop": false.
-2. Jangan pernah mengarang angka sensor jika tertulis "Sensor Not Connected" atau "Offline".
-
-Konteks Konfigurasi Saat Ini:
-${currentConfigContext}
-
-Konteks Sensor Live ESP32-S3 Saat Ini:
-${sensorContext}
-
-Referensi Pakar & Analisis Piksel Daun:
-${expertReferenceHint}`;
-
-  const userContent = imageBase64
-    ? [
-        { type: "text", text: userMessage },
-        { type: "image_url", image_url: { url: imageBase64 } },
-      ]
-    : userMessage;
-
-  const messages = [
-    { role: "system", content: systemPrompt },
-    ...history.slice(-4).map((m) => ({
-      role: m.role === "assistant" ? "assistant" : "user",
-      content: String(m.content || "").slice(0, 700),
-    })),
-    { role: "user", content: userContent },
-  ];
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 11000);
-
-  try {
-    const res = await fetch("https://text.pollinations.ai/openai", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "openai",
-        temperature: 0.3,
-        response_format: { type: "json_object" },
-        messages,
-      }),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) return null;
-    const json = await res.json();
-    const content = json?.choices?.[0]?.message?.content;
-    if (!content) return null;
-    return extractJsonObject(String(content));
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
+// ─── HTTP POST Handler ──────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
   try {
@@ -155,16 +49,14 @@ export async function POST(req: NextRequest) {
         ? "Tolong periksa kondisi kesehatan daun tanaman pada foto ini beserta cara mengatasinya."
         : "");
 
-    const deviceId = String(body.device_id || DEFAULT_DEVICE_ID).trim();
+    const deviceId = resolveDeviceId(body.device_id);
     const history = Array.isArray(body.history) ? body.history : [];
 
     if (!message) {
-      return NextResponse.json(
-        { error: "Pesan atau foto daun tidak boleh kosong." },
-        { status: 400 }
-      );
+      return jsonError("Pesan atau foto daun tidak boleh kosong.", 400);
     }
 
+    // 1. Ambil konfigurasi, status perangkat, dan telemetri perangkat nyata terbaru
     const [{ data: cfgRow }, { data: devRow }, { data: latestRow }] =
       await Promise.all([
         supabase
@@ -187,43 +79,23 @@ export async function POST(req: NextRequest) {
           .maybeSingle(),
       ]);
 
-    const currentCfg = { ...DEFAULT_CONFIG, ...(cfgRow || {}), device_id: deviceId };
-    const lastSeenMs = devRow?.last_seen
-      ? new Date(devRow.last_seen).getTime()
-      : 0;
+    const currentCfg = {
+      ...DEFAULT_CONFIG,
+      ...(cfgRow || {}),
+      device_id: deviceId,
+    };
+
     const isDeviceOnline =
       devRow?.esp32_status === "online" &&
-      lastSeenMs > 0 &&
-      Date.now() - lastSeenMs < 180000;
+      !isTimestampStale(devRow.last_seen, LIVE_SENSOR_WINDOW_MS);
 
-    const latest = (isDeviceOnline ? latestRow : null) as SoilTelemetryRecord | null;
+    const latest = (
+      isDeviceOnline ? latestRow : null
+    ) as SoilTelemetryRecord | null;
 
-    const sensorContext = !isDeviceOnline || !latest
-      ? "ESP32-S3 Status: Offline / Belum mengirim data real-time."
-      : `ESP32-S3 Status: Online | Soil pH: ${
-          latest.soil_ph !== null && latest.sensor_status?.ph !== "not_connected"
-            ? latest.soil_ph
-            : "Sensor Not Connected"
-        } | Soil Moisture: ${
-          latest.soil_moisture !== null &&
-          latest.sensor_status?.dms !== "not_connected"
-            ? `${latest.soil_moisture}%`
-            : "Sensor Not Connected"
-        } | Soil Temperature: ${
-          latest.soil_temperature !== null &&
-          latest.sensor_status?.temperature !== "not_connected"
-            ? `${latest.soil_temperature}°C`
-            : "Sensor Not Connected"
-        }`;
-
-    const currentConfigContext = `Tanaman Aktif: ${
-      currentCfg.active_crop || "Umum"
-    } | pH Ideal: ${currentCfg.ph_min_alarm}-${
-      currentCfg.ph_max_alarm
-    } | Moisture Ideal: ${currentCfg.moisture_min_alarm}%-${
-      currentCfg.moisture_max_alarm
-    }% | Suhu Ideal: ${currentCfg.temp_min_alarm}°C-${currentCfg.temp_max_alarm}°C`;
-
+    // 2. Bangun konteks sensor live & evaluasi pakar lokal
+    const sensorContext = formatLiveSensorContext(latest, isDeviceOnline);
+    const currentConfigContext = formatDeviceConfigContext(currentCfg);
     const localExpert = runLocalAgronomyExpert(
       message,
       currentCfg,
@@ -231,27 +103,20 @@ export async function POST(req: NextRequest) {
       isDeviceOnline,
       leafMetrics
     );
+    const expertReferenceHint = formatExpertReferenceHint(
+      localExpert,
+      leafMetrics
+    );
 
-    const leafHint = leafMetrics
-      ? ` | Rasio Warna Foto Daun: Hijau=${leafMetrics.greenPct.toFixed(
-          0
-        )}%, Kuning=${leafMetrics.yellowPct.toFixed(
-          0
-        )}%, Cokelat/Bercak=${leafMetrics.brownPct.toFixed(
-          0
-        )}%, Putih=${leafMetrics.whitePct.toFixed(0)}%`
-      : "";
-
-    const expertHint = `Rekomendasi target=${localExpert.cropName} (pH ${localExpert.phMin}-${localExpert.phMax}, Moisture ${localExpert.moistureMin}-${localExpert.moistureMax}%, Suhu ${localExpert.tempMin}-${localExpert.tempMax}°C)${leafHint}.`;
-
-    let decision = await callKeylessCloudAgronomist(
-      message,
+    // 3. Panggil Vision/Chat LLM dengan fallback instan ke mesin pakar lokal
+    let decision = await callKeylessCloudAgronomist({
+      userMessage: message,
       history,
       sensorContext,
       currentConfigContext,
-      expertHint,
-      imageBase64
-    );
+      expertReferenceHint,
+      imageBase64,
+    });
 
     let engine: "keyless-vision-llm" | "agronomy-expert-engine" =
       "keyless-vision-llm";
@@ -271,37 +136,14 @@ export async function POST(req: NextRequest) {
       };
     }
 
+    // 4. Terapkan target ideal tanaman baru ke `soil_device_configs` bila diminta
     let appliedConfig = null;
     if (decision.should_update_crop) {
-      const phMin = Number(clamp(decision.ph_min, 3.5, 8.5).toFixed(1));
-      const phMax = Number(
-        clamp(Math.max(phMin + 0.3, decision.ph_max), 3.8, 9.0).toFixed(1)
+      const updatedPayload = buildClampedCropConfigUpdate(
+        currentCfg,
+        deviceId,
+        decision
       );
-      const moistMin = Math.round(clamp(decision.moisture_min, 15, 90));
-      const moistMax = Math.round(
-        clamp(Math.max(moistMin + 5, decision.moisture_max), 20, 98)
-      );
-      const tempMin = Number(clamp(decision.temp_min, 10, 35).toFixed(1));
-      const tempMax = Number(
-        clamp(Math.max(tempMin + 2, decision.temp_max), 12, 40).toFixed(1)
-      );
-      const cropLabel = String(decision.crop_name || "Tanaman Kustom").slice(
-        0,
-        60
-      );
-
-      const updatedPayload = {
-        ...currentCfg,
-        device_id: deviceId,
-        active_crop: cropLabel,
-        ph_min_alarm: phMin,
-        ph_max_alarm: phMax,
-        moisture_min_alarm: moistMin,
-        moisture_max_alarm: moistMax,
-        temp_min_alarm: tempMin,
-        temp_max_alarm: tempMax,
-        updated_at: new Date().toISOString(),
-      };
 
       const { data: savedRow, error: saveErr } = await supabase
         .from("soil_device_configs")
@@ -314,18 +156,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({
+    return jsonOk({
       reply: decision.reply,
       appliedConfig,
       engine,
     });
   } catch (err: unknown) {
-    return NextResponse.json(
-      {
-        error: "Gagal memproses permintaan AI.",
-        details: err instanceof Error ? err.message : "Unknown error",
-      },
-      { status: 500 }
-    );
+    return jsonError("Gagal memproses permintaan AI.", 500, {
+      details: getErrorMessage(err, "Unknown error"),
+    });
   }
 }

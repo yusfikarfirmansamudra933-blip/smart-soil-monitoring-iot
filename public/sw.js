@@ -1,10 +1,20 @@
+/**
+ * Progressive Web App (PWA) Service Worker — Smart Soil Monitoring IoT
+ * Menyimpan cache aset statis App Shell sambil menjaga integritas data telemetri:
+ * Endpoint `/api/*` selalu Network-First tanpa pernah menyajikan data lama sebagai real-time.
+ */
+
+// ─── Cache Configuration ────────────────────────────────────────────────────
+
 const CACHE_NAME = "smart-soil-iot-v3";
 const APP_SHELL = [
   "/",
   "/manifest.json",
   "/icon-192.svg",
-  "/icon-512.svg"
+  "/icon-512.svg",
 ];
+
+// ─── Lifecycle: Install ─────────────────────────────────────────────────────
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -12,6 +22,8 @@ self.addEventListener("install", (event) => {
   );
   self.skipWaiting();
 });
+
+// ─── Lifecycle: Activate & Old Cache Cleanup ────────────────────────────────
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -21,6 +33,7 @@ self.addEventListener("activate", (event) => {
           if (key !== CACHE_NAME) {
             return caches.delete(key);
           }
+          return undefined;
         })
       )
     )
@@ -28,26 +41,30 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// IMPORTANT: Never serve cached API telemetry as fake real-time data.
-// API routes use strictly network-first and mark offline status clearly on failure.
+// ─── Fetch Strategy ─────────────────────────────────────────────────────────
+// PENTING: Jangan pernah menyajikan cache telemetri API sebagai data real-time palsu.
+// Endpoint `/api/*` wajib Network-Only dan mengembalikan status offline 503 secara jelas.
+
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
   if (url.pathname.startsWith("/api/")) {
     event.respondWith(
-      fetch(event.request).catch(() => {
-        return new Response(
-          JSON.stringify({
-            error: "network_offline",
-            offline: true,
-            message: "Perangkat Anda sedang offline. Data real-time tidak tersedia."
-          }),
-          {
-            status: 503,
-            headers: { "Content-Type": "application/json" }
-          }
-        );
-      })
+      fetch(event.request).catch(
+        () =>
+          new Response(
+            JSON.stringify({
+              error: "network_offline",
+              offline: true,
+              message:
+                "Perangkat Anda sedang offline. Data real-time tidak tersedia.",
+            }),
+            {
+              status: 503,
+              headers: { "Content-Type": "application/json" },
+            }
+          )
+      )
     );
     return;
   }

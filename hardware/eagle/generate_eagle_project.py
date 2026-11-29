@@ -1,12 +1,44 @@
+"""Generator Skematik & Layout PCB Autodesk EAGLE — Smart Soil Monitoring IoT.
+
+Modul ini menghasilkan file skematik (`.sch`) dan layout papan PCB 2-layer
+berukuran 150 mm × 90 mm (`.brd`) yang kompatibel dengan Autodesk EAGLE 6.5+
+maupun KiCad (via fitur Import EAGLE Project) lengkap dengan pustaka komponen
+mandiri (*self-contained portable library* `smart_soil_lib`).
+
+Spesifikasi Desain Papan:
+    - Dimensi PCB    : 150 mm × 90 mm (Landscape, 4 lubang mounting M3)
+    - MCU Utama      : ESP32-S3 N16R8 (zona antena bebas tembaga di sisi kanan)
+    - Sensor Energi  : 2× INA226 (Panel Surya & Baterai) + CN3791 MPPT + DC-DC 5V
+    - Proteksi Daya  : 3× Sekering (Fuse 5A Baterai, 3A Bus 5V, 2A Panel Surya) + SS34
+    - Konektor Bawah : 7 blok terminal sejajar (PV, Baterai, 5V ZTE MF90, DS18B20,
+                       Capacitive Soil Moisture, Modul DMS + pH, Ground Probe pH)
+    - Alarm Lokal    : Active Buzzer 5V + Driver NPN S8050 + Resistor Basis 1 kΩ
+
+Output:
+    - `hardware/eagle/smart_soil_iot/smart_soil_iot.sch`
+    - `hardware/eagle/smart_soil_iot/smart_soil_iot.brd`
+
+Cara Menjalankan:
+    python hardware/eagle/generate_eagle_project.py
+"""
+
+from __future__ import annotations
+
 import os
+from typing import Dict, List, Sequence, Tuple
 
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smart_soil_iot")
-os.makedirs(OUT_DIR, exist_ok=True)
+# ─── Konstanta Path & Layer Standar EAGLE ───────────────────────────────────
 
-SCH_PATH = os.path.join(OUT_DIR, "smart_soil_iot.sch")
-BRD_PATH = os.path.join(OUT_DIR, "smart_soil_iot.brd")
+BASE_DIR: str = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR: str = os.path.join(BASE_DIR, "smart_soil_iot")
+SCH_PATH: str = os.path.join(OUT_DIR, "smart_soil_iot.sch")
+BRD_PATH: str = os.path.join(OUT_DIR, "smart_soil_iot.brd")
 
-LAYERS_COMMON = """<layers>
+PartSpec = Tuple[str, str, str, float, float, float, float, str]
+PinSpec = Tuple[str, float, float, str]
+PadConn = Tuple[str, str]
+
+LAYERS_COMMON: str = """<layers>
 <layer number="1" name="Top" color="4" fill="1" visible="yes" active="yes"/>
 <layer number="16" name="Bottom" color="1" fill="1" visible="yes" active="yes"/>
 <layer number="17" name="Pads" color="2" fill="1" visible="yes" active="yes"/>
@@ -54,10 +86,11 @@ LAYERS_COMMON = """<layers>
 <layer number="98" name="Guide" color="6" fill="1" visible="yes" active="yes"/>
 </layers>"""
 
-# ============================================================================
-# SELF-CONTAINED PORTABLE EAGLE LIBRARY ("smart_soil_lib")
-# ============================================================================
-def pkg_rect(w, h, layer=21):
+
+# ─── Helper Pustaka Komponen Mandiri (`smart_soil_lib`) ─────────────────────
+
+def pkg_rect(w: float, h: float, layer: int = 21) -> str:
+    """Membuat garis outline silkscreen persegi panjang beserta label NAME/VALUE."""
     hw, hh = w / 2.0, h / 2.0
     return (
         f'<wire x1="{-hw:.2f}" y1="{-hh:.2f}" x2="{hw:.2f}" y2="{-hh:.2f}" width="0.2032" layer="{layer}"/>\n'
@@ -68,10 +101,11 @@ def pkg_rect(w, h, layer=21):
         f'<text x="{-hw:.2f}" y="{-hh - 2.0:.2f}" size="1.016" layer="27">&gt;VALUE</text>\n'
     )
 
-def sym_box(pins, w=20.32, h=15.24):
-    # pins: list of (name, x, y, rot)
+
+def sym_box(pins: Sequence[PinSpec], w: float = 20.32, h: float = 15.24) -> str:
+    """Membuat simbol skematik kotak dengan daftar pin `(name, x, y, rot)`."""
     hw, hh = w / 2.0, h / 2.0
-    s = (
+    xml = (
         f'<wire x1="{-hw:.2f}" y1="{-hh:.2f}" x2="{hw:.2f}" y2="{-hh:.2f}" width="0.254" layer="94"/>\n'
         f'<wire x1="{hw:.2f}" y1="{-hh:.2f}" x2="{hw:.2f}" y2="{hh:.2f}" width="0.254" layer="94"/>\n'
         f'<wire x1="{hw:.2f}" y1="{hh:.2f}" x2="{-hw:.2f}" y2="{hh:.2f}" width="0.254" layer="94"/>\n'
@@ -80,11 +114,35 @@ def sym_box(pins, w=20.32, h=15.24):
         f'<text x="{-hw:.2f}" y="{-hh - 2.54:.2f}" size="1.524" layer="96">&gt;VALUE</text>\n'
     )
     for pname, px, py, prot in pins:
-        s += f'<pin name="{pname}" x="{px:.2f}" y="{py:.2f}" length="short" rot="{prot}"/>\n'
-    return s
+        xml += f'<pin name="{pname}" x="{px:.2f}" y="{py:.2f}" length="short" rot="{prot}"/>\n'
+    return xml
 
-# Packages
-PACKAGES_XML = f"""
+
+def devset(
+    name: str,
+    pkg: str,
+    sym: str,
+    conns: Sequence[PadConn],
+    prefix: str = "U",
+) -> str:
+    """Menghubungkan simbol skematik dan footprint package ke dalam `<deviceset>`."""
+    c_xml = "\n".join(
+        f'<connect gate="G$1" pin="{pin}" pad="{pad}"/>' for pin, pad in conns
+    )
+    return (
+        f'<deviceset name="{name}" prefix="{prefix}">\n'
+        f'<gates><gate name="G$1" symbol="{sym}" x="0" y="0"/></gates>\n'
+        f'<devices><device name="" package="{pkg}">\n'
+        f"<connects>\n{c_xml}\n</connects>\n"
+        f'<technologies><technology name=""/></technologies>\n'
+        f"</device></devices>\n"
+        f"</deviceset>"
+    )
+
+
+# ─── Definisi Footprint Packages, Simbol, & Devicesets ──────────────────────
+
+PACKAGES_XML: str = f"""
 <package name="TERM_2P">
 {pkg_rect(11.0, 8.5)}
 <pad name="1" x="-2.54" y="0" drill="1.3" diameter="2.54" shape="square"/>
@@ -203,7 +261,7 @@ PACKAGES_XML = f"""
 </package>
 """
 
-SYMBOLS_XML = f"""
+SYMBOLS_XML: str = f"""
 <symbol name="TERM_2P">{sym_box([("1", -10.16, 2.54, "R0"), ("2", -10.16, -2.54, "R0")], 12.7, 10.16)}</symbol>
 <symbol name="TERM_3P">{sym_box([("1", -10.16, 2.54, "R0"), ("2", -10.16, 0, "R0"), ("3", -10.16, -2.54, "R0")], 12.7, 12.7)}</symbol>
 <symbol name="TERM_4P">{sym_box([("1", -10.16, 5.08, "R0"), ("2", -10.16, 1.27, "R0"), ("3", -10.16, -1.27, "R0"), ("4", -10.16, -5.08, "R0")], 12.7, 15.24)}</symbol>
@@ -223,19 +281,7 @@ SYMBOLS_XML = f"""
 ], 30.48, 40.64)}</symbol>
 """
 
-def devset(name, pkg, sym, conns, prefix="U"):
-    c_xml = "\n".join(f'<connect gate="G$1" pin="{pin}" pad="{pad}"/>' for pin, pad in conns)
-    return f"""<deviceset name="{name}" prefix="{prefix}">
-<gates><gate name="G$1" symbol="{sym}" x="0" y="0"/></gates>
-<devices><device name="" package="{pkg}">
-<connects>
-{c_xml}
-</connects>
-<technologies><technology name=""/></technologies>
-</device></devices>
-</deviceset>"""
-
-DEVICESETS_XML = "\n".join([
+DEVICESETS_XML: str = "\n".join([
     devset("TERM_2P", "TERM_2P", "TERM_2P", [("1", "1"), ("2", "2")], "J"),
     devset("TERM_3P", "TERM_3P", "TERM_3P", [("1", "1"), ("2", "2"), ("3", "3")], "J"),
     devset("TERM_4P", "TERM_4P", "TERM_4P", [("1", "1"), ("2", "2"), ("3", "3"), ("4", "4")], "J"),
@@ -247,63 +293,77 @@ DEVICESETS_XML = "\n".join([
     devset("ELCO_CAP", "ELCO_CAP", "CAP_POL", [("+", "+"), ("-", "-")], "C"),
     devset("BUZZER_5V", "BUZZER_5V", "CAP_POL", [("+", "+"), ("-", "-")], "BZ"),
     devset("TO92_S8050", "TO92_S8050", "NPN_S8050", [("E", "E"), ("B", "B"), ("C", "C")], "Q"),
-    devset("INA226_MOD", "INA226_MOD", "INA226_MOD", [("VIN+", "VIN+"), ("VIN-", "VIN-"), ("VCC", "VCC"), ("GND", "GND"), ("SCL", "SCL"), ("SDA", "SDA")], "U"),
+    devset(
+        "INA226_MOD",
+        "INA226_MOD",
+        "INA226_MOD",
+        [("VIN+", "VIN+"), ("VIN-", "VIN-"), ("VCC", "VCC"), ("GND", "GND"), ("SCL", "SCL"), ("SDA", "SDA")],
+        "U",
+    ),
     devset("CN3791_MOD", "CN3791_MOD", "CN3791_MOD", [("IN+", "IN+"), ("IN-", "IN-"), ("BAT+", "BAT+"), ("BAT-", "BAT-")], "U"),
     devset("DCDC_5V_MOD", "DCDC_5V_MOD", "DCDC_5V_MOD", [("IN+", "IN+"), ("IN-", "IN-"), ("OUT+", "OUT+"), ("OUT-", "OUT-")], "U"),
-    devset("ESP32_S3_N16R8", "ESP32_S3_N16R8", "ESP32_S3_N16R8", [
-        ("3V3", "3V3"), ("5V", "5V"), ("GND", "GND"), ("GPIO4", "GPIO4"), ("GPIO5", "GPIO5"),
-        ("GPIO6", "GPIO6"), ("GPIO7", "GPIO7"), ("GPIO8_SDA", "GPIO8_SDA"), ("GPIO9_SCL", "GPIO9_SCL"),
-        ("GPIO17_TX", "GPIO17_TX"), ("GPIO18_RX", "GPIO18_RX"), ("GPIO21_BUZ", "GPIO21_BUZ")
-    ], "U"),
+    devset(
+        "ESP32_S3_N16R8",
+        "ESP32_S3_N16R8",
+        "ESP32_S3_N16R8",
+        [
+            ("3V3", "3V3"), ("5V", "5V"), ("GND", "GND"), ("GPIO4", "GPIO4"), ("GPIO5", "GPIO5"),
+            ("GPIO6", "GPIO6"), ("GPIO7", "GPIO7"), ("GPIO8_SDA", "GPIO8_SDA"), ("GPIO9_SCL", "GPIO9_SCL"),
+            ("GPIO17_TX", "GPIO17_TX"), ("GPIO18_RX", "GPIO18_RX"), ("GPIO21_BUZ", "GPIO21_BUZ"),
+        ],
+        "U",
+    ),
 ])
 
-# ============================================================================
-# PARTS LIST (Matching Schematic & 150x90mm Board!)
-# ============================================================================
-# (part_name, deviceset, value, sch_x, sch_y, brd_x, brd_y, brd_rot)
-PARTS = [
-    # 7 Bottom Terminals (Sejajar di bawah: y = 10.0 mm across x = 13 .. 137 mm)
-    ("J_PV",       "TERM_2P",     "IN PANEL PV",     25.4, 215.9,  12.0, 10.0, "R0"),
-    ("J_BATT",     "TERM_2P",     "BATERAI",         25.4, 177.8,  30.0, 10.0, "R0"),
-    ("J_OUT5V",    "TERM_2P",     "OUT 5V ZTE MF90", 25.4, 139.7,  48.0, 10.0, "R0"),
-    ("J_DS18B20",  "TERM_3P",     "DS18B20",        241.3, 215.9,  69.0, 10.0, "R0"),
-    ("J_CAP",      "TERM_3P",     "CAP MOISTURE",   241.3, 182.88, 92.0, 10.0, "R0"),
-    ("J_DMS",      "TERM_4P",     "MODUL DMS (3V3/G6/G7/GND)", 241.3, 142.24, 117.0, 10.0, "R0"),
-    ("J_PH_GND",   "TERM_2P",     "pH PUTIH->GND",  241.3, 106.68, 139.0, 10.0, "R0"),
 
-    # 3 Fuses sejajar di kiri atas (y = 79.0 mm)
-    ("F1_BATT",    "FUSE_HOLDER", "5A",              60.96, 177.8,  14.0, 79.0, "R0"),
-    ("F2_5V",      "FUSE_HOLDER", "3A",              60.96, 139.7,  34.5, 79.0, "R0"),
-    ("F3_PV",      "FUSE_HOLDER", "2A",              60.96, 215.9,  55.0, 79.0, "R0"),
+# ─── Daftar Komponen & Penempatan Koordinat (150 mm × 90 mm) ────────────────
 
-    # 2x INA226 sejajar di kiri tengah (y = 60.0 mm)
-    ("U_INA_PV",   "INA226_MOD",  "INA226 #1 0x40", 121.92, 215.9,  18.0, 60.0, "R0"),
-    ("U_INA_BATT", "INA226_MOD",  "INA226 #2 0x41", 121.92, 177.8,  48.0, 60.0, "R0"),
+# Format tuple: (part_name, deviceset, value, sch_x, sch_y, brd_x, brd_y, brd_rot)
+PARTS: List[PartSpec] = [
+    # 7 Terminal Bawah (sejajar pada y = 10.0 mm sepanjang x = 12 .. 139 mm)
+    ("J_PV",       "TERM_2P",        "IN PANEL PV",                 25.40, 215.90,  12.0, 10.0, "R0"),
+    ("J_BATT",     "TERM_2P",        "BATERAI",                     25.40, 177.80,  30.0, 10.0, "R0"),
+    ("J_OUT5V",    "TERM_2P",        "OUT 5V ZTE MF90",             25.40, 139.70,  48.0, 10.0, "R0"),
+    ("J_DS18B20",  "TERM_3P",        "DS18B20",                    241.30, 215.90,  69.0, 10.0, "R0"),
+    ("J_CAP",      "TERM_3P",        "CAP MOISTURE",               241.30, 182.88,  92.0, 10.0, "R0"),
+    ("J_DMS",      "TERM_4P",        "MODUL DMS (3V3/G6/G7/GND)",  241.30, 142.24, 117.0, 10.0, "R0"),
+    ("J_PH_GND",   "TERM_2P",        "pH PUTIH->GND",              241.30, 106.68, 139.0, 10.0, "R0"),
 
-    # CN3791 & DC-DC 5V sejajar di bawah INA226 (y = 35.0 mm)
-    ("U_CN3791",   "CN3791_MOD",  "CN3791 MPPT",    162.56, 215.9,  18.0, 35.0, "R0"),
-    ("U_DCDC5V",   "DCDC_5V_MOD", "DC-DC 5V 3A",    121.92, 139.7,  48.0, 35.0, "R0"),
+    # 3 Sekering (Fuse) sejajar di zona kiri atas (y = 79.0 mm)
+    ("F1_BATT",    "FUSE_HOLDER",    "5A",                          60.96, 177.80,  14.0, 79.0, "R0"),
+    ("F2_5V",      "FUSE_HOLDER",    "3A",                          60.96, 139.70,  34.5, 79.0, "R0"),
+    ("F3_PV",      "FUSE_HOLDER",    "2A",                          60.96, 215.90,  55.0, 79.0, "R0"),
 
-    # ESP32-S3 N16R8 horizontal di kanan atas (x = 99.0, y = 69.0 mm, leaving x > 128mm clear for WiFi antenna!)
-    ("U_ESP32",    "ESP32_S3_N16R8", "ESP32-S3 N16R8", 185.42, 154.94, 99.0, 69.0, "R0"),
+    # 2× INA226 sejajar di zona kiri tengah (y = 60.0 mm)
+    ("U_INA_PV",   "INA226_MOD",     "INA226 #1 0x40",             121.92, 215.90,  18.0, 60.0, "R0"),
+    ("U_INA_BATT", "INA226_MOD",     "INA226 #2 0x41",             121.92, 177.80,  48.0, 60.0, "R0"),
 
-    # Active Buzzer 5V + S8050 + R1k + Switch + Passives di kanan tengah (y = 33..46 mm)
-    ("BZ1",        "BUZZER_5V",   "ACTIVE 5V",      241.3,  76.2,   79.0, 40.0, "R0"),
-    ("Q1",         "TO92_S8050",  "S8050 D 518",    220.98, 60.96,  94.0, 40.0, "R0"),
-    ("R_BUZ",      "AXIAL_RES",   "1k",             200.66, 60.96,  94.0, 30.0, "R0"),
-    ("SW1",        "SWITCH_2P",   "ON/OFF",          91.44, 177.8,  109.0, 40.0, "R0"),
+    # CN3791 MPPT & DC-DC 5V sejajar di bawah INA226 (y = 35.0 mm)
+    ("U_CN3791",   "CN3791_MOD",     "CN3791 MPPT",                162.56, 215.90,  18.0, 35.0, "R0"),
+    ("U_DCDC5V",   "DCDC_5V_MOD",    "DC-DC 5V 3A",                121.92, 139.70,  48.0, 35.0, "R0"),
 
-    # Dioda Schottky, Elco, Mylar 2A104J, Resistor Pullup & Divider
-    ("D_PV",       "DIODE_SS34",  "SS34 3A",         91.44, 215.9,  64.0, 49.0, "R90"),
-    ("C_ELCO1",    "ELCO_CAP",    "1000uF 16V",     147.32, 139.7,  64.0, 24.0, "R0"),
-    ("C_ELCO2",    "ELCO_CAP",    "470uF 16V",      157.48, 139.7,  122.0, 44.0, "R0"),
-    ("C_104_A",    "MYLAR_104",   "2A104J 100nF",   167.64, 139.7,  122.0, 34.0, "R0"),
-    ("C_104_B",    "MYLAR_104",   "2A104J 100nF",   218.44, 182.88, 122.0, 25.0, "R0"),
-    ("R_DS18",     "AXIAL_RES",   "4.7k",           218.44, 215.9,  136.0, 44.0, "R0"),
+    # ESP32-S3 N16R8 horizontal di kanan atas (x > 128 mm bebas tembaga untuk antena WiFi)
+    ("U_ESP32",    "ESP32_S3_N16R8", "ESP32-S3 N16R8",             185.42, 154.94,  99.0, 69.0, "R0"),
+
+    # Active Buzzer 5V + Driver NPN S8050 + Resistor Basis + Sakelar Utama
+    ("BZ1",        "BUZZER_5V",      "ACTIVE 5V",                  241.30,  76.20,  79.0, 40.0, "R0"),
+    ("Q1",         "TO92_S8050",     "S8050 D 518",                220.98,  60.96,  94.0, 40.0, "R0"),
+    ("R_BUZ",      "AXIAL_RES",      "1k",                         200.66,  60.96,  94.0, 30.0, "R0"),
+    ("SW1",        "SWITCH_2P",      "ON/OFF",                      91.44, 177.80, 109.0, 40.0, "R0"),
+
+    # Dioda Proteksi Balik, Elco Filter Daya, Kapasitor Decoupling, & Pull-up 1-Wire
+    ("D_PV",       "DIODE_SS34",     "SS34 3A",                     91.44, 215.90,  64.0, 49.0, "R90"),
+    ("C_ELCO1",    "ELCO_CAP",       "1000uF 16V",                 147.32, 139.70,  64.0, 24.0, "R0"),
+    ("C_ELCO2",    "ELCO_CAP",       "470uF 16V",                  157.48, 139.70, 122.0, 44.0, "R0"),
+    ("C_104_A",    "MYLAR_104",      "2A104J 100nF",               167.64, 139.70, 122.0, 34.0, "R0"),
+    ("C_104_B",    "MYLAR_104",      "2A104J 100nF",               218.44, 182.88, 122.0, 25.0, "R0"),
+    ("R_DS18",     "AXIAL_RES",      "4.7k",                       218.44, 215.90, 136.0, 44.0, "R0"),
 ]
 
-# Nets: net_name -> list of (part, pad_or_pin)
-NETS = {
+
+# ─── Definisi Jaringan Koneksi (Netlist) ────────────────────────────────────
+
+NETS: Dict[str, List[PadConn]] = {
     "PV_RAW":     [("J_PV", "1"), ("F3_PV", "1")],
     "PV_FUSED":   [("F3_PV", "2"), ("D_PV", "A")],
     "PV_PROTECT": [("D_PV", "K"), ("U_INA_PV", "VIN+")],
@@ -317,13 +377,13 @@ NETS = {
     "5V_RAW":     [("U_DCDC5V", "OUT+"), ("F2_5V", "1")],
     "5V_BUS":     [
         ("F2_5V", "2"), ("J_OUT5V", "1"), ("U_ESP32", "5V"),
-        ("BZ1", "+"), ("C_ELCO1", "+"), ("C_ELCO2", "+"), ("C_104_A", "1")
+        ("BZ1", "+"), ("C_ELCO1", "+"), ("C_ELCO2", "+"), ("C_104_A", "1"),
     ],
 
     "3V3_BUS":    [
         ("U_ESP32", "3V3"), ("U_INA_PV", "VCC"), ("U_INA_BATT", "VCC"),
         ("J_DS18B20", "1"), ("J_CAP", "1"), ("J_DMS", "1"),
-        ("R_DS18", "1"), ("C_104_B", "1")
+        ("R_DS18", "1"), ("C_104_B", "1"),
     ],
 
     "GND":        [
@@ -332,7 +392,7 @@ NETS = {
         ("U_CN3791", "IN-"), ("U_CN3791", "BAT-"), ("U_DCDC5V", "IN-"), ("U_DCDC5V", "OUT-"),
         ("U_INA_PV", "GND"), ("U_INA_BATT", "GND"), ("U_ESP32", "GND"),
         ("C_ELCO1", "-"), ("C_ELCO2", "-"), ("C_104_A", "2"), ("C_104_B", "2"),
-        ("Q1", "E")
+        ("Q1", "E"),
     ],
 
     "I2C_SDA":    [("U_ESP32", "GPIO8_SDA"), ("U_INA_PV", "SDA"), ("U_INA_BATT", "SDA")],
@@ -348,33 +408,37 @@ NETS = {
     "BUZ_SINK":   [("Q1", "C"), ("BZ1", "-")],
 }
 
-# Build .SCH XML
-parts_xml = "\n".join(
-    f'<part name="{name}" library="smart_soil_lib" deviceset="{dset}" device="" value="{val}"/>'
-    for name, dset, val, *_ in PARTS
-)
-instances_xml = "\n".join(
-    f'<instance part="{name}" gate="G$1" x="{sx:.2f}" y="{sy:.2f}"/>'
-    for name, _, _, sx, sy, *_ in PARTS
-)
 
-# Schematic net labels / pinrefs (cleanly wired via net segments + pinrefs)
-part_pos = {name: (sx, sy) for name, _, _, sx, sy, *_ in PARTS}
-nets_xml_list = []
-for net_name, refs in NETS.items():
-    pinrefs = "\n".join(f'<pinref part="{p}" gate="G$1" pin="{pin}"/>' for p, pin in refs)
-    # Use a small net stub at each part's origin so schematic has valid net topology
-    p0, _ = refs[0]
-    x0, y0 = part_pos[p0]
-    nets_xml_list.append(
-        f'<net name="{net_name}" class="0">\n<segment>\n{pinrefs}\n'
-        f'<wire x1="{x0:.2f}" y1="{y0:.2f}" x2="{x0 + 2.54:.2f}" y2="{y0:.2f}" width="0.1524" layer="91"/>\n'
-        f'<label x="{x0 + 2.54:.2f}" y="{y0:.2f}" size="1.27" layer="95"/>\n'
-        f'</segment>\n</net>'
+# ─── Builder XML Skematik (`.sch`) & Board PCB (`.brd`) ─────────────────────
+
+def build_schematic_xml() -> str:
+    """Merakit dokumen XML skematik Autodesk EAGLE (`.sch`)."""
+    parts_xml = "\n".join(
+        f'<part name="{name}" library="smart_soil_lib" deviceset="{dset}" device="" value="{val}"/>'
+        for name, dset, val, *_ in PARTS
     )
-nets_xml = "\n".join(nets_xml_list)
+    instances_xml = "\n".join(
+        f'<instance part="{name}" gate="G$1" x="{sx:.2f}" y="{sy:.2f}"/>'
+        for name, _, _, sx, sy, *_ in PARTS
+    )
 
-sch_content = f"""<?xml version="1.0" encoding="utf-8"?>
+    part_pos = {name: (sx, sy) for name, _, _, sx, sy, *_ in PARTS}
+    nets_xml_list: List[str] = []
+    for net_name, refs in NETS.items():
+        pinrefs = "\n".join(
+            f'<pinref part="{p}" gate="G$1" pin="{pin}"/>' for p, pin in refs
+        )
+        p0, _ = refs[0]
+        x0, y0 = part_pos[p0]
+        nets_xml_list.append(
+            f'<net name="{net_name}" class="0">\n<segment>\n{pinrefs}\n'
+            f'<wire x1="{x0:.2f}" y1="{y0:.2f}" x2="{x0 + 2.54:.2f}" y2="{y0:.2f}" width="0.1524" layer="91"/>\n'
+            f'<label x="{x0 + 2.54:.2f}" y="{y0:.2f}" size="1.27" layer="95"/>\n'
+            f"</segment>\n</net>"
+        )
+    nets_xml = "\n".join(nets_xml_list)
+
+    return f"""<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE eagle SYSTEM "eagle.dtd">
 <eagle version="6.5">
 <drawing>
@@ -429,19 +493,23 @@ sch_content = f"""<?xml version="1.0" encoding="utf-8"?>
 </eagle>
 """
 
-# Build .BRD XML (150mm x 90mm Landscape!)
-elements_xml = "\n".join(
-    f'<element name="{name}" library="smart_soil_lib" package="{dset}" value="{val}" x="{bx:.2f}" y="{by:.2f}" rot="{brot}"/>'
-    for name, dset, val, _, _, bx, by, brot in PARTS
-)
 
-signals_xml_list = []
-for net_name, refs in NETS.items():
-    contacts = "\n".join(f'<contactref element="{p}" pad="{pin}"/>' for p, pin in refs)
-    signals_xml_list.append(f'<signal name="{net_name}">\n{contacts}\n</signal>')
-signals_xml = "\n".join(signals_xml_list)
+def build_board_xml() -> str:
+    """Merakit dokumen XML layout papan PCB 150 mm × 90 mm Autodesk EAGLE (`.brd`)."""
+    elements_xml = "\n".join(
+        f'<element name="{name}" library="smart_soil_lib" package="{dset}" value="{val}" x="{bx:.2f}" y="{by:.2f}" rot="{brot}"/>'
+        for name, dset, val, _, _, bx, by, brot in PARTS
+    )
 
-brd_content = f"""<?xml version="1.0" encoding="utf-8"?>
+    signals_xml_list: List[str] = []
+    for net_name, refs in NETS.items():
+        contacts = "\n".join(
+            f'<contactref element="{p}" pad="{pin}"/>' for p, pin in refs
+        )
+        signals_xml_list.append(f'<signal name="{net_name}">\n{contacts}\n</signal>')
+    signals_xml = "\n".join(signals_xml_list)
+
+    return f"""<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE eagle SYSTEM "eagle.dtd">
 <eagle version="6.5">
 <drawing>
@@ -510,11 +578,25 @@ brd_content = f"""<?xml version="1.0" encoding="utf-8"?>
 </eagle>
 """
 
-with open(SCH_PATH, "w", encoding="utf-8") as f:
-    f.write(sch_content)
 
-with open(BRD_PATH, "w", encoding="utf-8") as f:
-    f.write(brd_content)
+# ─── Entry Point Utama ──────────────────────────────────────────────────────
 
-print("GENERATED:", SCH_PATH)
-print("GENERATED:", BRD_PATH)
+def generate_eagle_project() -> Tuple[str, str]:
+    """Menulis file `.sch` dan `.brd` ke folder `smart_soil_iot/`."""
+    os.makedirs(OUT_DIR, exist_ok=True)
+    sch_content = build_schematic_xml()
+    brd_content = build_board_xml()
+
+    with open(SCH_PATH, "w", encoding="utf-8") as sch_file:
+        sch_file.write(sch_content)
+
+    with open(BRD_PATH, "w", encoding="utf-8") as brd_file:
+        brd_file.write(brd_content)
+
+    print("GENERATED:", SCH_PATH)
+    print("GENERATED:", BRD_PATH)
+    return SCH_PATH, BRD_PATH
+
+
+if __name__ == "__main__":
+    generate_eagle_project()

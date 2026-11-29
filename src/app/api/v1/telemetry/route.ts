@@ -1,73 +1,70 @@
-import crypto from "crypto";
-import { NextRequest, NextResponse } from "next/server";
+/**
+ * @file telemetry/route.ts
+ * @description Endpoint `POST /api/v1/telemetry` untuk akuisisi data real-time
+ * dari firmware ESP32-S3 N16R8 melalui jaringan 4G LTE / WiFi.
+ * Melakukan autentikasi API Key, kalibrasi sensor modular, pembaruan status perangkat,
+ * evaluasi peringatan otomatis (`soil_alerts`), dan pengiriman perintah jarak jauh 1-kali.
+ */
+
+import { NextRequest } from "next/server";
 import {
-  DEFAULT_DEVICE_API_KEY,
-  DEFAULT_DEVICE_ID,
-  supabase,
-} from "@/lib/supabase";
-import { normalizeTelemetryPayload } from "@/lib/mqtt-bridge";
-import { convertDmsRawToPercent, determineChargingStatus } from "@/lib/sensor-drivers";
+  extractDeviceApiKey,
+  getErrorMessage,
+  isRateLimited,
+  isValidDeviceId,
+  jsonError,
+  jsonOk,
+  resolveDeviceId,
+  verifyDeviceApiKey,
+} from "@/lib/api-utils";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
+import { normalizeTelemetryPayload } from "@/lib/mqtt-bridge";
+import { determineChargingStatus } from "@/lib/sensor-drivers";
+import { DEFAULT_DEVICE_API_KEY, supabase } from "@/lib/supabase";
+import {
+  computeCalibratedMoisture,
+  computeCalibratedPh,
+  evaluateModemAndBuzzerState,
+  evaluateTelemetryAlerts,
+} from "@/lib/telemetry-alerts";
 
-const DEVICE_ID_REGEX = /^[A-Za-z0-9_-]{1,32}$/;
-const rateLimitMap = new Map<string, { count: number; windowStart: number }>();
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQ = 120;
+// ─── Payload Parsing Helpers ────────────────────────────────────────────────
 
-function isRateLimited(key: string): boolean {
-  const now = Date.now();
-  const entry = rateLimitMap.get(key);
-  if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
-    rateLimitMap.set(key, { count: 1, windowStart: now });
-    return false;
-  }
-  entry.count += 1;
-  return entry.count > RATE_LIMIT_MAX_REQ;
+function parseOptionalRssi(raw: unknown): number | null {
+  if (raw === undefined || raw === null) return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
-function verifyApiKey(
-  provided: string | null | undefined,
-  expected: string
-): boolean {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(String(provided));
-  const b = Buffer.from(String(expected));
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+function parseUptimeSeconds(raw: unknown): number {
+  if (raw === undefined || raw === null) return 0;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
 }
+
+// ─── HTTP POST Handler ──────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const deviceId = String(body.device_id || DEFAULT_DEVICE_ID).trim();
+    const deviceId = resolveDeviceId(body.device_id);
 
-    if (!DEVICE_ID_REGEX.test(deviceId)) {
-      return NextResponse.json(
-        {
-          error: "Bad Request",
-          message:
-            "Format device_id tidak valid (hanya huruf, angka, '-', '_' maks 32 karakter).",
-        },
-        { status: 400 }
-      );
+    // 1. Validasi format ID perangkat & pembatas laju (rate limit)
+    if (!isValidDeviceId(deviceId)) {
+      return jsonError("Bad Request", 400, {
+        message:
+          "Format device_id tidak valid (hanya huruf, angka, '-', '_' maks 32 karakter).",
+      });
     }
 
     if (isRateLimited(deviceId)) {
-      return NextResponse.json(
-        {
-          error: "Too Many Requests",
-          message: "Batas pengiriman telemetri terlampaui. Coba lagi sebentar.",
-        },
-        { status: 429 }
-      );
+      return jsonError("Too Many Requests", 429, {
+        message: "Batas pengiriman telemetri terlampaui. Coba lagi sebentar.",
+      });
     }
 
-    // Check API Key from X-API-Key header, Authorization Bearer, or body.api_key
-    const headerKey =
-      req.headers.get("x-api-key") ||
-      req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
-      (typeof body.api_key === "string" ? body.api_key : null);
-
+    // 2. Autentikasi API Key perangkat ESP32-S3
+    const providedKey = extractDeviceApiKey(req, body.api_key);
     const { data: deviceRow } = await supabase
       .from("soil_devices")
       .select("device_id, api_key")
@@ -75,18 +72,14 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
 
     const expectedKey = deviceRow?.api_key || DEFAULT_DEVICE_API_KEY;
-    if (!verifyApiKey(headerKey, expectedKey)) {
-      return NextResponse.json(
-        {
-          error: "Unauthorized",
-          message:
-            "API Key ESP32-S3 wajib disertakan dan valid pada header X-API-Key.",
-        },
-        { status: 401 }
-      );
+    if (!verifyDeviceApiKey(providedKey, expectedKey)) {
+      return jsonError("Unauthorized", 401, {
+        message:
+          "API Key ESP32-S3 wajib disertakan dan valid pada header X-API-Key.",
+      });
     }
 
-    // Ensure device and config exist
+    // 3. Pastikan registrasi perangkat & baca konfigurasi aktif
     if (!deviceRow) {
       await supabase.from("soil_devices").upsert({
         device_id: deviceId,
@@ -103,39 +96,10 @@ export async function POST(req: NextRequest) {
 
     const config = cfgRow || DEFAULT_CONFIG;
 
+    // 4. Normalisasi payload, kalibrasi sensor modular, energi & status buzzer
     const normalized = normalizeTelemetryPayload(body, deviceId);
-
-    // Gunakan langsung nilai soil_ph yang sudah difilter 64-sampel Median-Kalman di 8MB PSRAM ESP32-S3,
-    // lalu tambahkan ph_cal_offset dari konfigurasi Web jika ada.
-    let finalPh = normalized.soil_ph;
-    const phCalOffset = Number(config.ph_cal_offset ?? 0);
-    if (normalized.sensor_status.ph === "online") {
-      if (finalPh !== null && Number.isFinite(finalPh)) {
-        finalPh = Math.min(
-          14,
-          Math.max(0, Number((finalPh + phCalOffset).toFixed(2)))
-        );
-      } else if (
-        normalized.soil_ph_raw !== null &&
-        normalized.soil_ph_raw !== undefined &&
-        config.ph_interface_mode === "analog_adc"
-      ) {
-        const adc10 = Number(normalized.soil_ph_raw) / 4.0;
-        const computedPh = -0.0233 * adc10 + 12.698 + phCalOffset;
-        finalPh = Math.min(14, Math.max(0, Number(computedPh.toFixed(2))));
-      }
-    }
-
-    // If DMS raw is provided and soil_moisture is null, compute calibrated % if enabled
-    let finalMoisture = normalized.soil_moisture;
-    if (
-      finalMoisture === null &&
-      normalized.soil_dms_raw !== null &&
-      config.dms_calibrated
-    ) {
-      finalMoisture = convertDmsRawToPercent(normalized.soil_dms_raw, config);
-    }
-
+    const finalPh = computeCalibratedPh(normalized, config);
+    const finalMoisture = computeCalibratedMoisture(normalized, config);
     const chargingStatus = determineChargingStatus({
       esp32Online: true,
       batteryVoltage: normalized.battery_voltage,
@@ -143,23 +107,9 @@ export async function POST(req: NextRequest) {
       batteryLowThreshold: config.battery_low_alarm,
       explicitStatus: normalized.charging_status,
     });
+    const modemEval = evaluateModemAndBuzzerState(normalized, config);
 
-    const creditMin = Number(config.modem_credit_min_rp ?? 10000);
-    const quotaMinMb = Number(config.modem_quota_min_mb ?? 500);
-    const buzzerEnabled = config.buzzer_enabled !== false;
-    const isCreditLow =
-      normalized.modem_credit_rp !== null &&
-      normalized.modem_credit_rp !== undefined &&
-      normalized.modem_credit_rp < creditMin;
-    const isQuotaLow =
-      normalized.modem_quota_mb !== null &&
-      normalized.modem_quota_mb !== undefined &&
-      normalized.modem_quota_mb < quotaMinMb;
-    const effectiveBuzzerActive = Boolean(
-      normalized.buzzer_active || (buzzerEnabled && (isCreditLow || isQuotaLow))
-    );
-
-    // 1. Insert into soil_telemetry
+    // 5. Simpan rekaman telemetri ke `soil_telemetry`
     const { data: inserted, error: insertError } = await supabase
       .from("soil_telemetry")
       .insert({
@@ -184,7 +134,7 @@ export async function POST(req: NextRequest) {
         charging_status: chargingStatus,
         modem_quota_mb: normalized.modem_quota_mb ?? null,
         modem_credit_rp: normalized.modem_credit_rp ?? null,
-        buzzer_active: effectiveBuzzerActive,
+        buzzer_active: modemEval.effectiveBuzzerActive,
         sensor_status: normalized.sensor_status,
         is_demo: normalized.is_demo,
       })
@@ -192,188 +142,51 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (insertError) {
-      return NextResponse.json(
-        { error: "Database insert error", details: insertError.message },
-        { status: 500 }
-      );
+      return jsonError("Database insert error", 500, {
+        details: insertError.message,
+      });
     }
 
-    // 2. Update device status (no fake fallback values)
-    const parsedRssi =
-      body.signal_rssi !== undefined &&
-      body.signal_rssi !== null &&
-      Number.isFinite(Number(body.signal_rssi))
-        ? Number(body.signal_rssi)
-        : null;
-    const parsedUptime =
-      body.uptime_seconds !== undefined &&
-      body.uptime_seconds !== null &&
-      Number.isFinite(Number(body.uptime_seconds))
-        ? Math.max(0, Math.floor(Number(body.uptime_seconds)))
-        : 0;
+    // 6. Perbarui status kesehatan live di `soil_devices` (tanpa data palsu)
+    const firmwareUpdate =
+      typeof body.firmware_version === "string" &&
+      body.firmware_version.trim().length > 0
+        ? { firmware_version: body.firmware_version.trim() }
+        : {};
 
     await supabase
       .from("soil_devices")
       .update({
         esp32_status: "online",
         modem_status: body.modem_status || "connected",
-        signal_rssi: parsedRssi,
+        signal_rssi: parseOptionalRssi(body.signal_rssi),
         modem_quota_mb: normalized.modem_quota_mb ?? null,
         modem_credit_rp: normalized.modem_credit_rp ?? null,
-        buzzer_active: effectiveBuzzerActive,
+        buzzer_active: modemEval.effectiveBuzzerActive,
         sensor_ph_status: normalized.sensor_status.ph,
         sensor_dms_status: normalized.sensor_status.dms,
         sensor_temp_status: normalized.sensor_status.temperature,
-        uptime_seconds: parsedUptime,
+        uptime_seconds: parseUptimeSeconds(body.uptime_seconds),
         last_seen: new Date().toISOString(),
+        ...firmwareUpdate,
       })
       .eq("device_id", deviceId);
 
-    // 3. Evaluate automatic alarm rules
-    const alertsToInsert: Array<{
-      device_id: string;
-      alert_type: string;
-      severity: string;
-      title: string;
-      message: string;
-      metric_value: string;
-      threshold_value: string;
-      is_demo: boolean;
-    }> = [];
-
-    if (
-      finalPh !== null &&
-      normalized.sensor_status.ph === "online"
-    ) {
-      if (finalPh < config.ph_min_alarm) {
-        alertsToInsert.push({
-          device_id: deviceId,
-          alert_type: "ph_low",
-          severity: "warning",
-          title: "pH Tanah Terlalu Rendah (Asam)",
-          message: `Nilai pH tanah (${finalPh}) berada di bawah batas minimum (${config.ph_min_alarm}).`,
-          metric_value: `${finalPh} pH`,
-          threshold_value: `< ${config.ph_min_alarm} pH`,
-          is_demo: normalized.is_demo,
-        });
-      } else if (finalPh > config.ph_max_alarm) {
-        alertsToInsert.push({
-          device_id: deviceId,
-          alert_type: "ph_high",
-          severity: "warning",
-          title: "pH Tanah Terlalu Tinggi (Basa)",
-          message: `Nilai pH tanah (${finalPh}) melebihi batas maksimum (${config.ph_max_alarm}).`,
-          metric_value: `${finalPh} pH`,
-          threshold_value: `> ${config.ph_max_alarm} pH`,
-          is_demo: normalized.is_demo,
-        });
-      }
-    }
-
-    if (
-      finalMoisture !== null &&
-      normalized.sensor_status.dms === "online"
-    ) {
-      if (finalMoisture < config.moisture_min_alarm) {
-        alertsToInsert.push({
-          device_id: deviceId,
-          alert_type: "moisture_dry",
-          severity: "warning",
-          title: "Tanah Terlalu Kering (DMS)",
-          message: `Kelembapan tanah (${finalMoisture}%) di bawah batas minimum (${config.moisture_min_alarm}%).`,
-          metric_value: `${finalMoisture}%`,
-          threshold_value: `< ${config.moisture_min_alarm}%`,
-          is_demo: normalized.is_demo,
-        });
-      } else if (finalMoisture > config.moisture_max_alarm) {
-        alertsToInsert.push({
-          device_id: deviceId,
-          alert_type: "moisture_wet",
-          severity: "info",
-          title: "Tanah Terlalu Basah (DMS)",
-          message: `Kelembapan tanah (${finalMoisture}%) melebihi batas maksimum (${config.moisture_max_alarm}%).`,
-          metric_value: `${finalMoisture}%`,
-          threshold_value: `> ${config.moisture_max_alarm}%`,
-          is_demo: normalized.is_demo,
-        });
-      }
-    }
-
-    if (
-      normalized.soil_temperature !== null &&
-      normalized.sensor_status.temperature === "online"
-    ) {
-      if (
-        normalized.soil_temperature > config.temp_max_alarm ||
-        normalized.soil_temperature < config.temp_min_alarm
-      ) {
-        alertsToInsert.push({
-          device_id: deviceId,
-          alert_type: "temp_limit",
-          severity: "warning",
-          title: "Suhu Tanah Melewati Batas (DS18B20)",
-          message: `Suhu tanah tercatat ${normalized.soil_temperature}°C (batas normal ${config.temp_min_alarm}°C – ${config.temp_max_alarm}°C).`,
-          metric_value: `${normalized.soil_temperature} °C`,
-          threshold_value: `${config.temp_min_alarm}–${config.temp_max_alarm} °C`,
-          is_demo: normalized.is_demo,
-        });
-      }
-    }
-
-    if (
-      normalized.battery_voltage !== null &&
-      normalized.battery_voltage < config.battery_low_alarm
-    ) {
-      alertsToInsert.push({
-        device_id: deviceId,
-        alert_type: "battery_low",
-        severity: "critical",
-        title: "Baterai 12V Lemah (Battery Low)",
-        message: `Tegangan baterai turun ke ${normalized.battery_voltage}V (batas kritis ${config.battery_low_alarm}V).`,
-        metric_value: `${normalized.battery_voltage} V`,
-        threshold_value: `< ${config.battery_low_alarm} V`,
-        is_demo: normalized.is_demo,
-      });
-    }
-
-    const disconnectedSensors: string[] = [];
-    if (normalized.sensor_status.ph !== "online") disconnectedSensors.push("Soil pH");
-    if (normalized.sensor_status.dms === "not_connected" || normalized.sensor_status.dms === "offline")
-      disconnectedSensors.push("Soil DMS");
-    if (normalized.sensor_status.temperature !== "online")
-      disconnectedSensors.push("DS18B20 Temperature");
-
-    if (disconnectedSensors.length > 0) {
-      alertsToInsert.push({
-        device_id: deviceId,
-        alert_type: "sensor_disconnected",
-        severity: "warning",
-        title: "Sensor Tidak Terhubung",
-        message: `Sensor berikut melaporkan status tidak terhubung: ${disconnectedSensors.join(", ")}.`,
-        metric_value: disconnectedSensors.join(", "),
-        threshold_value: "Harus Online",
-        is_demo: normalized.is_demo,
-      });
-    }
-
-    if (isCreditLow) {
-      alertsToInsert.push({
-        device_id: deviceId,
-        alert_type: "modem_credit_low",
-        severity: "critical",
-        title: "Sisa Pulsa Modem 4G Menipis — Active Buzzer AKTIF",
-        message: `Sisa pulsa Modem 4G (Rp ${Number(normalized.modem_credit_rp).toLocaleString("id-ID")}) di bawah batas minimum (Rp ${creditMin.toLocaleString("id-ID")}). Active Buzzer ESP32-S3 diaktifkan.`,
-        metric_value: `Rp ${Number(normalized.modem_credit_rp).toLocaleString("id-ID")}`,
-        threshold_value: `< Rp ${creditMin.toLocaleString("id-ID")}`,
-        is_demo: normalized.is_demo,
-      });
-    }
+    // 7. Evaluasi & simpan peringatan otomatis (`soil_alerts`)
+    const alertsToInsert = evaluateTelemetryAlerts({
+      deviceId,
+      normalized,
+      finalPh,
+      finalMoisture,
+      config,
+      modemEval,
+    });
 
     if (alertsToInsert.length > 0) {
       await supabase.from("soil_alerts").insert(alertsToInsert);
     }
 
-    // Ambil & bersihkan antrean perintah 1-kali (one-shot remote command) agar dieksekusi tepat 1x oleh ESP32-S3
+    // 8. Ambil & bersihkan perintah jarak jauh 1-kali (one-shot command)
     const pendingCommand: string | null = config.pending_command || null;
     if (pendingCommand) {
       await supabase
@@ -382,32 +195,21 @@ export async function POST(req: NextRequest) {
         .eq("device_id", deviceId);
     }
 
-    if (
-      typeof body.firmware_version === "string" &&
-      body.firmware_version.trim().length > 0
-    ) {
-      await supabase
-        .from("soil_devices")
-        .update({ firmware_version: body.firmware_version.trim() })
-        .eq("device_id", deviceId);
-    }
-
-    return NextResponse.json(
+    return jsonOk(
       {
         status: "ok",
         message: "Telemetry ingested successfully",
         data: inserted,
         triggered_alerts: alertsToInsert.length,
         buzzer_command: Boolean(
-          effectiveBuzzerActive || pendingCommand === "ring_buzzer"
+          modemEval.effectiveBuzzerActive || pendingCommand === "ring_buzzer"
         ),
         remote_command: pendingCommand,
         force_power_save: Boolean(config.force_power_save),
       },
-      { status: 201 }
+      201
     );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Invalid request payload";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return jsonError(getErrorMessage(err, "Invalid request payload"), 400);
   }
 }

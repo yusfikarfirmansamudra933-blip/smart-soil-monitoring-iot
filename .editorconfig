@@ -1,0 +1,32 @@
+# EditorConfig — Smart Soil Monitoring IoT
+# https://editorconfig.org
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Web Frontend, Config, & Database Schema (TypeScript, CSS, JSON, SQL, YAML)
+[*.{ts,tsx,js,jsx,mjs,cjs,css,scss,json,sql,yml,yaml}]
+indent_style = space
+indent_size = 2
+
+# ESP32-S3 Modular Firmware (Arduino C/C++)
+[*.{ino,h,hpp,c,cpp}]
+indent_style = space
+indent_size = 2
+
+# Python Tooling (Hardware PCB EAGLE & Blender 3D Pipeline — PEP 8)
+[*.py]
+indent_style = space
+indent_size = 4
+max_line_length = 100
+
+# Markdown Documentation
+[*.md]
+trim_trailing_whitespace = false

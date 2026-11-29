@@ -1,30 +1,44 @@
 "use client";
 
+/**
+ * Komponen Utama: AiCropAdvisorView
+ * Asisten AI Agronomi & Dokter Daun interaktif dengan input teks, suara Bahasa Indonesia,
+ * analisis foto daun, auto-kalibrasi profil tanaman, dan integrasi sensor tanah live.
+ */
+
 import React, { useEffect, useRef, useState } from "react";
 import {
   Bot,
   Bug,
   Camera,
   CheckCircle2,
-  Droplets,
-  FlaskConical,
   Loader2,
   Mic,
   MicOff,
   Send,
-  Sparkles,
   Sprout,
-  Thermometer,
   Volume2,
-  VolumeX,
   X,
 } from "lucide-react";
+
+import { LeafColorMetrics } from "@/lib/agronomy-expert";
 import {
   SoilDeviceConfig,
   SoilDeviceStatus,
   SoilTelemetryRecord,
 } from "@/lib/types";
-import { LeafColorMetrics } from "@/lib/agronomy-expert";
+import { CropTargetSummaryHeader } from "@/components/ai/CropTargetSummaryHeader";
+import {
+  analyzeAndCompressLeafImage,
+  BrowserSpeechRecognition,
+  BrowserSpeechRecognitionEvent,
+  buildQuickTopics,
+  ChatMessage,
+  QUICK_CROPS,
+  speakIndonesian,
+} from "@/components/ai/leafImageUtils";
+
+// ─── Props Interface ────────────────────────────────────────────────────────
 
 interface AiCropAdvisorProps {
   config: SoilDeviceConfig;
@@ -33,133 +47,31 @@ interface AiCropAdvisorProps {
   onConfigUpdated: (newCfg: SoilDeviceConfig) => void;
 }
 
-interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  imagePreview?: string;
-  appliedCrop?: {
-    cropName: string;
-    phMin: number;
-    phMax: number;
-    moistureMin: number;
-    moistureMax: number;
-    tempMin: number;
-    tempMax: number;
-  };
-}
+// ─── Markdown Text Renderer ─────────────────────────────────────────────────
 
-interface BrowserSpeechRecognitionEvent {
-  results: ArrayLike<{
-    isFinal: boolean;
-    0: { transcript: string };
-  }>;
-}
-
-interface BrowserSpeechRecognition {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((e: BrowserSpeechRecognitionEvent) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
-const QUICK_CROPS = [
-  "Cabai",
-  "Tomat",
-  "Padi",
-  "Bawang Merah",
-  "Jagung",
-  "Melon",
-  "Durian",
-  "Anggur",
-  "Sawit",
-  "Stroberi",
-];
-
-function stripMarkdownForSpeech(text: string): string {
-  return text
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/^[#>-]+\s*/gm, "")
-    .replace(/\n+/g, ". ");
-}
-
-function analyzeAndCompressLeafImage(
-  file: File
-): Promise<{ dataUrl: string; metrics: LeafColorMetrics }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Gagal membaca file foto."));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("Format gambar tidak didukung."));
-      img.onload = () => {
-        const maxSide = 512;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          reject(new Error("Canvas tidak tersedia."));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-
-        // Analisis piksel bagian tengah daun (mengurangi background pinggir)
-        const x0 = Math.floor(w * 0.15);
-        const y0 = Math.floor(h * 0.15);
-        const sw = Math.max(1, Math.floor(w * 0.7));
-        const sh = Math.max(1, Math.floor(h * 0.7));
-        const pixels = ctx.getImageData(x0, y0, sw, sh).data;
-
-        let green = 0;
-        let yellow = 0;
-        let brown = 0;
-        let white = 0;
-        let total = 0;
-
-        for (let i = 0; i < pixels.length; i += 16) {
-          const r = pixels[i];
-          const g = pixels[i + 1];
-          const b = pixels[i + 2];
-          total++;
-
-          if (r > 195 && g > 195 && b > 185) {
-            white++;
-          } else if (g > r * 1.08 && g > b * 1.15 && g > 45) {
-            green++;
-          } else if (r > 130 && g > 115 && b < 100 && Math.abs(r - g) < 55) {
-            yellow++;
-          } else if (r > g * 1.08 && r > 60 && b < 110) {
-            brown++;
-          }
-        }
-
-        const denom = Math.max(1, total);
-        const metrics: LeafColorMetrics = {
-          greenPct: (green / denom) * 100,
-          yellowPct: (yellow / denom) * 100,
-          brownPct: (brown / denom) * 100,
-          whitePct: (white / denom) * 100,
-        };
-
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
-        resolve({ dataUrl, metrics });
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
+function renderFormattedText(raw: string) {
+  return raw.split("\n").map((line, i) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g);
+    return (
+      <p key={i} className={line.trim() === "" ? "h-2" : "leading-relaxed"}>
+        {parts.map((part, idx) =>
+          part.startsWith("**") && part.endsWith("**") ? (
+            <strong
+              key={idx}
+              className="font-bold text-slate-900 dark:text-white"
+            >
+              {part.slice(2, -2)}
+            </strong>
+          ) : (
+            <span key={idx}>{part}</span>
+          )
+        )}
+      </p>
+    );
   });
 }
+
+// ─── Component ──────────────────────────────────────────────────────────────
 
 export function AiCropAdvisorView({
   config,
@@ -188,10 +100,12 @@ export function AiCropAdvisorView({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
+  // Auto-scroll ke pesan terbaru
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending]);
 
+  // Bersihkan sesi speech synthesis / recognition saat unmount
   useEffect(() => {
     return () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -201,44 +115,10 @@ export function AiCropAdvisorView({
     };
   }, []);
 
-  const speakIndonesian = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(stripMarkdownForSpeech(text));
-    utter.lang = "id-ID";
-    utter.rate = 1.02;
-    const voices = window.speechSynthesis.getVoices();
-    const idVoice = voices.find((v) =>
-      v.lang.toLowerCase().startsWith("id")
-    );
-    if (idVoice) utter.voice = idVoice;
-    window.speechSynthesis.speak(utter);
-  };
-
   const activeCropLabel = config.active_crop || "Umum";
+  const quickTopics = buildQuickTopics(activeCropLabel);
 
-  const QUICK_TOPICS = [
-    {
-      label: "Jadwal & Dosis Pupuk",
-      prompt: `Apa rekomendasi jadwal dan dosis pupuk terbaik untuk tanaman ${activeCropLabel}?`,
-    },
-    {
-      label: "Atasi Daun Keriting & Hama",
-      prompt: `Bagaimana cara mengatasi hama kutu kebul, thrips, dan daun keriting pada ${activeCropLabel}?`,
-    },
-    {
-      label: "Cegah Bunga/Buah Rontok",
-      prompt: `Bagaimana cara mencegah bunga dan bakal buah ${activeCropLabel} agar tidak rontok?`,
-    },
-    {
-      label: "Obati Layu & Busuk Buah",
-      prompt: `Bagaimana cara mengatasi penyakit layu dan busuk buah/patek pada ${activeCropLabel}?`,
-    },
-    {
-      label: "Cek Kesehatan Tanah Live",
-      prompt: `Evaluasi kondisi sensor tanah saya sekarang untuk tanaman ${activeCropLabel}, apakah perlu kapur dolomit atau penyiraman?`,
-    },
-  ];
+  // ─── Chat API Submission ──────────────────────────────────────────────────
 
   const sendFarmerMessage = async (textOverride?: string) => {
     const rawText = (textOverride ?? input).trim();
@@ -325,6 +205,8 @@ export function AiCropAdvisorView({
     }
   };
 
+  // ─── Voice Microphone & Photo Handlers ────────────────────────────────────
+
   const handleToggleVoiceMic = () => {
     if (isListening) {
       recognitionRef.current?.stop();
@@ -374,7 +256,9 @@ export function AiCropAdvisorView({
     rec.start();
   };
 
-  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -388,27 +272,19 @@ export function AiCropAdvisorView({
     }
   };
 
-  const renderFormattedText = (raw: string) => {
-    return raw.split("\n").map((line, i) => {
-      const parts = line.split(/(\*\*[^*]+\*\*)/g);
-      return (
-        <p key={i} className={line.trim() === "" ? "h-2" : "leading-relaxed"}>
-          {parts.map((part, idx) =>
-            part.startsWith("**") && part.endsWith("**") ? (
-              <strong
-                key={idx}
-                className="font-bold text-slate-900 dark:text-white"
-              >
-                {part.slice(2, -2)}
-              </strong>
-            ) : (
-              <span key={idx}>{part}</span>
-            )
-          )}
-        </p>
-      );
-    });
+  const handleToggleAutoSpeak = () => {
+    const next = !autoSpeak;
+    setAutoSpeak(next);
+    if (
+      !next &&
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window
+    ) {
+      window.speechSynthesis.cancel();
+    }
   };
+
+  // ─── Live Non-Stale Sensor Values ─────────────────────────────────────────
 
   const espOnline = deviceStatus.esp32_status === "online";
   const livePh =
@@ -427,96 +303,15 @@ export function AiCropAdvisorView({
   return (
     <div className="space-y-5">
       {/* Top Active Crop & Target Calibration Summary */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/20">
-              <Sparkles className="w-6 h-6" />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Asisten AI &amp; Dokter Daun
-              </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                Tanaman: {activeCropLabel}
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              const next = !autoSpeak;
-              setAutoSpeak(next);
-              if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
-                window.speechSynthesis.cancel();
-              }
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-              autoSpeak
-                ? "bg-emerald-600 text-white border-emerald-500"
-                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-            }`}
-          >
-            {autoSpeak ? (
-              <Volume2 className="w-4 h-4" />
-            ) : (
-              <VolumeX className="w-4 h-4" />
-            )}
-            {autoSpeak ? "Suara AI: ON" : "Suara AI: OFF"}
-          </button>
-        </div>
-
-        {/* 3 Target Ideal vs Live Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
-            <div>
-              <span className="text-[11px] text-slate-500 block">
-                Target pH Ideal
-              </span>
-              <span className="text-lg font-extrabold text-slate-900 dark:text-white">
-                {config.ph_min_alarm.toFixed(1)} – {config.ph_max_alarm.toFixed(1)}
-              </span>
-              <span className="text-[11px] text-emerald-500 block font-semibold">
-                Live: {livePh !== null ? `${livePh.toFixed(2)} pH` : "Not Connected"}
-              </span>
-            </div>
-            <FlaskConical className="w-5 h-5 text-emerald-500" />
-          </div>
-
-          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
-            <div>
-              <span className="text-[11px] text-slate-500 block">
-                Target Soil Moisture
-              </span>
-              <span className="text-lg font-extrabold text-slate-900 dark:text-white">
-                {config.moisture_min_alarm}% – {config.moisture_max_alarm}%
-              </span>
-              <span className="text-[11px] text-emerald-500 block font-semibold">
-                Live:{" "}
-                {liveMoist !== null ? `${liveMoist.toFixed(1)}%` : "Not Connected"}
-              </span>
-            </div>
-            <Droplets className="w-5 h-5 text-sky-500" />
-          </div>
-
-          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
-            <div>
-              <span className="text-[11px] text-slate-500 block">
-                Target Suhu Tanah
-              </span>
-              <span className="text-lg font-extrabold text-slate-900 dark:text-white">
-                {config.temp_min_alarm}°C – {config.temp_max_alarm}°C
-              </span>
-              <span className="text-[11px] text-emerald-500 block font-semibold">
-                Live:{" "}
-                {liveTemp !== null ? `${liveTemp.toFixed(1)} °C` : "Not Connected"}
-              </span>
-            </div>
-            <Thermometer className="w-5 h-5 text-amber-500" />
-          </div>
-        </div>
-      </div>
+      <CropTargetSummaryHeader
+        activeCropLabel={activeCropLabel}
+        config={config}
+        autoSpeak={autoSpeak}
+        onToggleAutoSpeak={handleToggleAutoSpeak}
+        livePh={livePh}
+        liveMoist={liveMoist}
+        liveTemp={liveTemp}
+      />
 
       {/* Chat Container */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col h-[580px]">
@@ -543,7 +338,7 @@ export function AiCropAdvisorView({
             <span className="text-[11px] font-bold text-slate-500 shrink-0 flex items-center gap-1">
               <Bug className="w-3.5 h-3.5 text-amber-500" /> Konsultasi:
             </span>
-            {QUICK_TOPICS.map((topic) => (
+            {quickTopics.map((topic) => (
               <button
                 key={topic.label}
                 type="button"
@@ -619,7 +414,8 @@ export function AiCropAdvisorView({
                         {msg.appliedCrop.moistureMax}%
                       </div>
                       <div>
-                        Suhu: {msg.appliedCrop.tempMin}–{msg.appliedCrop.tempMax}°C
+                        Suhu: {msg.appliedCrop.tempMin}–
+                        {msg.appliedCrop.tempMax}°C
                       </div>
                     </div>
                   </div>

@@ -1,25 +1,32 @@
+#pragma once
 #ifndef SMART_SOIL_OFFLINE_LOGGER_H
 #define SMART_SOIL_OFFLINE_LOGGER_H
 
 #include <Arduino.h>
-#include <LittleFS.h>
 #include <HTTPClient.h>
+#include <LittleFS.h>
 #include <vector>
 
-// ============================================================================
-// OFFLINE DATA LOGGER & AUTO-SYNC (16MB FLASH LittleFS — ESP32-S3 N16R8)
-// ============================================================================
-// Menyimpan paket JSON telemetri ke Flash internal saat Modem 4G ZTE MF90
-// kehilangan sinyal atau kehabisan kuota, lalu otomatis mengirim ulang (sync)
-// begitu koneksi internet pulih.
-// ============================================================================
+/**
+ * ============================================================================
+ * MODULE       : offline_logger.h
+ * PROJECT      : Smart Soil Monitoring IoT — ESP32-S3 N16R8 Modular Firmware
+ * DESCRIPTION  : Penyimpanan Antrean Telemetri Offline (JSON Lines) di memori
+ *                Flash 16MB LittleFS serta mekanisme Auto-Sync bertahap ketika
+ *                koneksi Modem 4G LTE kembali tersedia.
+ *
+ * STORAGE SPECIFICATIONS:
+ * - Filesystem : LittleFS pada partisi Flash 16MB ESP32-S3 N16R8
+ * - Queue File : /offline_queue.jsonl (maksimum 2000 paket JSON berstempel UTC)
+ * ============================================================================
+ */
 
 class OfflineTelemetryLogger {
 private:
-  const char* _queuePath = "/offline_queue.jsonl";
-  const char* _tmpPath   = "/offline_queue.tmp";
-  bool _fsReady = false;
-  size_t _maxRecords = 2000;
+  const char* _queuePath  = "/offline_queue.jsonl";
+  const char* _tmpPath    = "/offline_queue.tmp";
+  bool        _fsReady    = false;
+  size_t      _maxRecords = 2000;
 
 public:
   bool begin() {
@@ -28,50 +35,74 @@ public:
       _fsReady = false;
       return false;
     }
-    _fsReady = true;
+
+    _fsReady       = true;
     size_t pending = countPending();
-    Serial.printf("[OFFLINE LOGGER] LittleFS 16MB Flash siap. Antrean tersimpan: %u data\n", (unsigned int)pending);
+    Serial.printf(
+      "[OFFLINE LOGGER] LittleFS 16MB Flash siap. Antrean tersimpan: %u data\n",
+      (unsigned int)pending
+    );
     return true;
   }
 
   size_t countPending() {
-    if (!_fsReady || !LittleFS.exists(_queuePath)) return 0;
+    if (!_fsReady || !LittleFS.exists(_queuePath)) {
+      return 0;
+    }
+
     File f = LittleFS.open(_queuePath, FILE_READ);
-    if (!f) return 0;
+    if (!f) {
+      return 0;
+    }
+
     size_t lines = 0;
     while (f.available()) {
       String line = f.readStringUntil('\n');
       line.trim();
-      if (line.length() > 2) lines++;
+      if (line.length() > 2) {
+        lines++;
+      }
     }
     f.close();
     return lines;
   }
 
   bool enqueue(const String& jsonPayload) {
-    if (!_fsReady) return false;
+    if (!_fsReady) {
+      return false;
+    }
+
     size_t current = countPending();
     if (current >= _maxRecords) {
       Serial.println("[OFFLINE LOGGER] Antrean penuh (2000 data), melewati penyimpanan baru.");
       return false;
     }
+
     File f = LittleFS.open(_queuePath, FILE_APPEND);
     if (!f) {
       Serial.println("[OFFLINE LOGGER] Gagal membuka file antrean untuk menulis.");
       return false;
     }
+
     f.println(jsonPayload);
     f.close();
-    Serial.printf("[OFFLINE LOGGER] Offline! Data disimpan ke Flash (Total antrean: %u)\n", (unsigned int)(current + 1));
+    Serial.printf(
+      "[OFFLINE LOGGER] Offline! Data disimpan ke Flash (Total antrean: %u)\n",
+      (unsigned int)(current + 1)
+    );
     return true;
   }
 
-  // Kirim maksimal `maxBatch` data tertunda saat WiFi/4G kembali online
+  // Mengirim ulang maksimal `maxBatch` data tertunda secara berurutan (FIFO)
   int flushBatch(const String& endpoint, const char* apiKey, int maxBatch = 5) {
-    if (!_fsReady || !LittleFS.exists(_queuePath)) return 0;
+    if (!_fsReady || !LittleFS.exists(_queuePath)) {
+      return 0;
+    }
 
     File f = LittleFS.open(_queuePath, FILE_READ);
-    if (!f) return 0;
+    if (!f) {
+      return 0;
+    }
 
     std::vector<String> allLines;
     while (f.available()) {
@@ -88,12 +119,16 @@ public:
       return 0;
     }
 
-    int sentCount = 0;
-    size_t idx = 0;
+    int    sentCount = 0;
+    size_t idx       = 0;
+
     while (idx < allLines.size() && sentCount < maxBatch) {
       HTTPClient http;
       http.setTimeout(6000);
-      if (!http.begin(endpoint)) break;
+      if (!http.begin(endpoint)) {
+        break;
+      }
+
       http.addHeader("Content-Type", "application/json");
       http.addHeader("X-API-Key", apiKey);
       int code = http.POST(allLines[idx]);
@@ -122,7 +157,10 @@ public:
           tmp.close();
           LittleFS.remove(_queuePath);
           LittleFS.rename(_tmpPath, _queuePath);
-          Serial.printf("[AUTO-SYNC] Sisa antrean di Flash: %u data\n", (unsigned int)(allLines.size() - idx));
+          Serial.printf(
+            "[AUTO-SYNC] Sisa antrean di Flash: %u data\n",
+            (unsigned int)(allLines.size() - idx)
+          );
         }
       }
     }
@@ -131,4 +169,4 @@ public:
   }
 };
 
-#endif
+#endif // SMART_SOIL_OFFLINE_LOGGER_H

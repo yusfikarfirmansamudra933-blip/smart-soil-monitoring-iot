@@ -1,22 +1,28 @@
 "use client";
 
+/**
+ * Komponen Utama: AlertsView
+ * Menampilkan matriks evaluasi otomatis 10 parameter alarm (termasuk Active Buzzer
+ * sisa kuota/pulsa Modem 4G), formulir batas alarm, dan riwayat kejadian alarm.
+ */
+
 import React, { useState } from "react";
 import {
   AlertTriangle,
   Bell,
   CheckCircle2,
-  Cpu,
-  Radio,
   Save,
   Sliders,
-  Unplug,
 } from "lucide-react";
+
 import {
   SoilAlertRecord,
   SoilDeviceConfig,
   SoilDeviceStatus,
   SoilTelemetryRecord,
 } from "@/lib/types";
+
+// ─── Props Interface ────────────────────────────────────────────────────────
 
 interface AlertsViewProps {
   alerts: SoilAlertRecord[];
@@ -26,6 +32,8 @@ interface AlertsViewProps {
   onAcknowledgeAlert: (id: number) => void;
   onSaveThresholds: (updated: Partial<SoilDeviceConfig>) => Promise<void>;
 }
+
+// ─── Component ──────────────────────────────────────────────────────────────
 
 export function AlertsView({
   alerts,
@@ -49,7 +57,8 @@ export function AlertsView({
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  // Live evaluation of all 9 required alarm rules
+  // ─── 10-Rule Live Alarm Evaluation Matrix ─────────────────────────────────
+
   const liveEvaluations = [
     {
       id: "ph_low",
@@ -174,7 +183,9 @@ export function AlertsView({
       current:
         latest?.modem_quota_mb !== null &&
         latest?.modem_quota_mb !== undefined
-          ? `${latest.modem_quota_mb} MB (Rp ${(latest.modem_credit_rp ?? 0).toLocaleString("id-ID")}) · Buzzer ${
+          ? `${latest.modem_quota_mb} MB (Rp ${(
+              latest.modem_credit_rp ?? 0
+            ).toLocaleString("id-ID")}) · Buzzer ${
               latest.buzzer_active ? "ON" : "OFF"
             }`
           : latest?.modem_credit_rp !== null &&
@@ -185,6 +196,8 @@ export function AlertsView({
           : "Not Available",
     },
   ];
+
+  // ─── Form Submission ──────────────────────────────────────────────────────
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,14 +211,15 @@ export function AlertsView({
 
   return (
     <div className="space-y-6">
-      {/* Live 9-Rule Alarm Matrix */}
+      {/* ─── Live 10-Rule Alarm Matrix ────────────────────────────────────── */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <Bell className="w-6 h-6 text-emerald-500" />
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Matriks Evaluasi Sistem Alarm Otomatis (10 Parameter + Active Buzzer)
+                Matriks Evaluasi Sistem Alarm Otomatis (10 Parameter + Active
+                Buzzer)
               </h2>
               <p className="text-xs text-slate-500">
                 Pemantauan otomatis pH Analog ADC+DMS, Capacitive Soil Moisture,
@@ -253,7 +267,7 @@ export function AlertsView({
         </div>
       </div>
 
-      {/* Configurable Alarm Thresholds + Alert History */}
+      {/* ─── Configurable Alarm Thresholds + Alert History ────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Threshold Configuration Form */}
         <form
@@ -267,7 +281,8 @@ export function AlertsView({
             </h3>
           </div>
           <p className="text-xs text-slate-500">
-            Ubah batas pemicu notifikasi otomatis sesuai jenis tanaman & tanah.
+            Ubah batas pemicu notifikasi otomatis sesuai jenis tanaman &amp;
+            tanah.
           </p>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
@@ -399,7 +414,7 @@ export function AlertsView({
         <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-base text-slate-900 dark:text-white">
-              Riwayat Notifikasi & Kejadian Alarm
+              Riwayat Notifikasi &amp; Kejadian Alarm
             </h3>
             <span className="text-xs text-slate-500">
               Total: {alerts.length} notifikasi

@@ -1,20 +1,27 @@
+/* ============================================================================
+   Smart Soil Monitoring IoT — Global Stylesheet
+   Tema Clean Blue-Steel Industrial + 3D Glass Card Surfaces (60fps Mobile-Ready)
+   - Dark Mode  : Steel Blue-Gray (#141d2b)
+   - Light Mode : Crisp Blue-White (#e6eef8)
+   ============================================================================ */
+
+/* ─── 1. Tailwind Base, Components & Utilities ───────────────────────────── */
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* =====================================================================
-   CLEAN BLUE-STEEL THEME + THICK 3D GLASS CARDS
-   - Dark  : abu-biru (steel blue-gray)
-   - Light : putih-biru (blue-white)
-   ===================================================================== */
+/* ─── 2. Design Tokens & Base Typography ─────────────────────────────────── */
+
 @layer base {
+  /* Light Theme Tokens */
   :root {
     color-scheme: light;
     --app-bg: #e6eef8;
     --app-glow-1: rgba(51, 131, 245, 0.18);
     --app-glow-2: rgba(89, 162, 251, 0.14);
 
-    /* Thick Glass card (Light) */
+    /* Thick Glass Card (Light) */
     --glass-bg: rgba(255, 255, 255, 0.82);
     --glass-gradient: linear-gradient(
       145deg,
@@ -34,14 +41,14 @@
       0 20px 40px -10px rgba(31, 102, 224, 0.30),
       0 2px 6px rgba(15, 23, 42, 0.08);
 
-    /* Inner sub-card */
+    /* Inner Sub-Card (Light) */
     --subcard-bg: rgba(241, 246, 253, 0.85);
     --subcard-border: rgba(133, 152, 178, 0.38);
     --subcard-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.9),
       0 2px 6px rgba(22, 32, 48, 0.06);
 
-    /* Glass chrome (sidebar / header / nav) */
+    /* Navigation Chrome (Sidebar / Header / Bottom Bar) */
     --chrome-bg: rgba(255, 255, 255, 0.84);
     --chrome-bg-strong: rgba(255, 255, 255, 0.95);
     --chrome-shadow: 0 4px 20px -4px rgba(22, 32, 48, 0.10);
@@ -49,13 +56,14 @@
     --scroll-thumb: rgba(98, 117, 143, 0.42);
   }
 
+  /* Dark Theme Tokens */
   .dark {
     color-scheme: dark;
     --app-bg: #141d2b;
     --app-glow-1: rgba(51, 131, 245, 0.18);
     --app-glow-2: rgba(133, 152, 178, 0.10);
 
-    /* Thick Glass card (Dark) */
+    /* Thick Glass Card (Dark) */
     --glass-bg: rgba(32, 44, 62, 0.78);
     --glass-gradient: linear-gradient(
       145deg,
@@ -75,14 +83,14 @@
       0 24px 48px -10px rgba(0, 0, 0, 0.82),
       0 0 28px -4px rgba(51, 131, 245, 0.28);
 
-    /* Inner sub-card */
+    /* Inner Sub-Card (Dark) */
     --subcard-bg: rgba(22, 32, 48, 0.72);
     --subcard-border: rgba(148, 179, 220, 0.18);
     --subcard-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.10),
       0 3px 10px rgba(0, 0, 0, 0.35);
 
-    /* Glass chrome (sidebar / header / nav) */
+    /* Navigation Chrome (Sidebar / Header / Bottom Bar) */
     --chrome-bg: rgba(26, 37, 53, 0.84);
     --chrome-bg-strong: rgba(24, 34, 49, 0.96);
     --chrome-shadow: 0 6px 24px -4px rgba(0, 0, 0, 0.55);
@@ -90,6 +98,7 @@
     --scroll-thumb: rgba(133, 152, 178, 0.38);
   }
 
+  /* App Ambient Background & Selection */
   body {
     @apply text-slate-900 dark:text-slate-100 antialiased selection:bg-emerald-500 selection:text-white;
     background-color: var(--app-bg);
@@ -99,7 +108,8 @@
   }
 }
 
-/* Lightweight chrome for sidebar, header, bottom navigation (tanpa GPU blur berat) */
+/* ─── 3. Navigation Chrome Surfaces (Sidebar, Topbar, Bottom Nav) ────────── */
+
 .glass-surface {
   background-color: var(--chrome-bg-strong);
   box-shadow: var(--chrome-shadow);
@@ -110,7 +120,8 @@
   box-shadow: var(--chrome-shadow);
 }
 
-/* Clean fast card surface (tanpa backdrop-filter blur di setiap kartu agar ringan 60fps di HP) */
+/* ─── 4. Workspace Card & Sub-Card Surfaces (Zero Heavy GPU Blur) ────────── */
+
 main .rounded-2xl.border:not([class*="amber"]):not([class*="rose"]):not([class*="red-"]) {
   background-color: var(--glass-bg);
   background-image: var(--glass-gradient);
@@ -125,7 +136,6 @@ main .rounded-2xl.border:not([class*="amber"]):not([class*="rose"]):not([class*=
   border-color: var(--glass-border-hover);
 }
 
-/* Inner sub-cards (rounded-xl) inside main cards */
 main .rounded-2xl .rounded-xl.border:not([class*="amber"]):not([class*="rose"]):not([class*="red-"]):not([class*="emerald"]) {
   background-color: var(--subcard-bg);
   border-width: 1.25px;
@@ -133,26 +143,33 @@ main .rounded-2xl .rounded-xl.border:not([class*="amber"]):not([class*="rose"]):
   box-shadow: var(--subcard-shadow);
 }
 
-/* Scrollbar */
+/* ─── 5. Custom Scrollbars ───────────────────────────────────────────────── */
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
   border-radius: 9999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(51, 131, 245, 0.55);
 }
+
+/* ─── 6. Print / PDF Export Styles ───────────────────────────────────────── */
 
 @media print {
   .no-print {
     display: none !important;
   }
+
   body {
     background-image: none !important;
     background-color: #fff !important;

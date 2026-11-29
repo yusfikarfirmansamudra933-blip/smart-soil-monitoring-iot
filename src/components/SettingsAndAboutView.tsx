@@ -1,5 +1,11 @@
 "use client";
 
+/**
+ * Komponen Utama: SettingsView & AboutProjectView
+ * Mengelola pengaturan tampilan Dark/Light Mode, instalasi PWA, dokumentasi
+ * API Key / MQTT-Ready / REST API, serta spesifikasi 10 komponen hardware terbaru.
+ */
+
 import React from "react";
 import {
   BookOpen,
@@ -9,16 +15,17 @@ import {
   Database,
   Download,
   Globe,
-  Info,
   Key,
   Layers,
   Moon,
   Radio,
-  ShieldCheck,
   Smartphone,
   Sun,
 } from "lucide-react";
+
 import { DEFAULT_MQTT_CONFIG, getMqttTopics } from "@/lib/mqtt-bridge";
+
+// ─── Props & Static Data ────────────────────────────────────────────────────
 
 interface SettingsViewProps {
   darkMode: boolean;
@@ -26,6 +33,70 @@ interface SettingsViewProps {
   canInstallPwa: boolean;
   onInstallPwa: () => void;
 }
+
+const HARDWARE_COMPONENTS = [
+  {
+    no: 1,
+    name: "ESP32-S3 N16R8",
+    role: "Mikrokontroler utama (16MB Flash, 8MB OPI PSRAM, I2C, ADC1, UART) sebagai otak sistem.",
+  },
+  {
+    no: 2,
+    name: "2× Sensor Arus & Tegangan DC INA226",
+    role: "INA226 #1 (I2C 0x40) memantau Panel Surya dan INA226 #2 (I2C 0x41) memantau Baterai (V, A, W).",
+  },
+  {
+    no: 3,
+    name: "Solar Charge Controller CN3791 (MPPT)",
+    role: "Pengatur pengisian daya MPPT dari panel surya ke baterai secara efisien.",
+  },
+  {
+    no: 4,
+    name: "Active Buzzer (Peringatan Pulsa Modem 4G)",
+    role: "Aktif otomatis melalui GPIO 21 saat sisa pulsa/kuota Modem 4G menipis di bawah batas minimum.",
+  },
+  {
+    no: 5,
+    name: "DS18B20 Waterproof",
+    role: "Sensor suhu tanah digital tahan air berbasis protokol 1-Wire (GPIO 4 + pull-up 4.7 kΩ).",
+  },
+  {
+    no: 6,
+    name: "Capacitive Soil Moisture Sensor",
+    role: "Sensor kelembapan tanah kapasitif anti-korosi terhubung ke ADC1 ESP32-S3 (GPIO 5).",
+  },
+  {
+    no: 7,
+    name: "Sensor pH Tanah Output Analog ADC + DMS",
+    role: "Pengukur pH tanah output analog ADC (GPIO 6) dipadukan pembacaan DMS (GPIO 7) dengan Driver Modular.",
+  },
+  {
+    no: 8,
+    name: "Modem 4G LTE",
+    role: "Transmisi data internet lapangan jarak jauh ke cloud & pembacaan status sisa pulsa.",
+  },
+  {
+    no: 9,
+    name: "Panel Surya & Baterai Cadangan",
+    role: "Sumber energi terbarukan mandiri untuk operasional 24 jam di lahan pertanian.",
+  },
+  {
+    no: 10,
+    name: "DC-DC Converter, Sekering & Distribusi Daya",
+    role: "Regulasi tegangan 5V stabil untuk ESP32-S3 & Modem 4G beserta proteksi arus pendek.",
+  },
+];
+
+const IMPLEMENTATION_STAGES = [
+  "Tahap 1: UI/UX Industrial IoT dan Dashboard Demo Mode.",
+  "Tahap 2: Backend HTTP REST API dan Database PostgreSQL (Supabase).",
+  "Tahap 3: Arsitektur Driver Modular untuk Sensor pH Tanah, DMS, dan DS18B20 dengan ESP32.",
+  "Tahap 4: Integrasi Komunikasi Modem 4G LTE & Autentikasi API Key.",
+  "Tahap 5: Integrasi Data Real-Time (Supabase Realtime & Polling).",
+  "Tahap 6: Progressive Web App (PWA), Pengujian Endpoint, dan Optimasi.",
+];
+
+// ─── Settings View ──────────────────────────────────────────────────────────
 
 export function SettingsView({
   darkMode,
@@ -38,11 +109,11 @@ export function SettingsView({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* App Appearance, Mode & PWA Settings */}
+        {/* App Appearance & PWA Settings */}
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-5">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Smartphone className="w-5 h-5 text-emerald-500" />
-            Pengaturan Aplikasi & Progressive Web App (PWA)
+            Pengaturan Aplikasi &amp; Progressive Web App (PWA)
           </h2>
 
           {/* Theme Switch */}
@@ -98,7 +169,7 @@ export function SettingsView({
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Database className="w-5 h-5 text-emerald-500" />
-            Koneksi Backend, PostgreSQL & Arsitektur MQTT-Ready
+            Koneksi Backend, PostgreSQL &amp; Arsitektur MQTT-Ready
           </h2>
 
           <div className="space-y-3 text-xs">
@@ -149,71 +220,12 @@ export function SettingsView({
   );
 }
 
+// ─── About Project View ─────────────────────────────────────────────────────
+
 export function AboutProjectView() {
-  const hardwareList = [
-    {
-      no: 1,
-      name: "ESP32-S3 N16R8",
-      role: "Mikrokontroler utama (16MB Flash, 8MB OPI PSRAM, I2C, ADC1, UART) sebagai otak sistem.",
-    },
-    {
-      no: 2,
-      name: "2× Sensor Arus & Tegangan DC INA226",
-      role: "INA226 #1 (I2C 0x40) memantau Panel Surya dan INA226 #2 (I2C 0x41) memantau Baterai (V, A, W).",
-    },
-    {
-      no: 3,
-      name: "Solar Charge Controller CN3791 (MPPT)",
-      role: "Pengatur pengisian daya MPPT dari panel surya ke baterai secara efisien.",
-    },
-    {
-      no: 4,
-      name: "Active Buzzer (Peringatan Pulsa Modem 4G)",
-      role: "Aktif otomatis melalui GPIO 21 saat sisa pulsa/kuota Modem 4G menipis di bawah batas minimum.",
-    },
-    {
-      no: 5,
-      name: "DS18B20 Waterproof",
-      role: "Sensor suhu tanah digital tahan air berbasis protokol 1-Wire (GPIO 4 + pull-up 4.7 kΩ).",
-    },
-    {
-      no: 6,
-      name: "Capacitive Soil Moisture Sensor",
-      role: "Sensor kelembapan tanah kapasitif anti-korosi terhubung ke ADC1 ESP32-S3 (GPIO 5).",
-    },
-    {
-      no: 7,
-      name: "Sensor pH Tanah Output Analog ADC + DMS",
-      role: "Pengukur pH tanah output analog ADC (GPIO 6) dipadukan pembacaan DMS (GPIO 7) dengan Driver Modular.",
-    },
-    {
-      no: 8,
-      name: "Modem 4G LTE",
-      role: "Transmisi data internet lapangan jarak jauh ke cloud & pembacaan status sisa pulsa.",
-    },
-    {
-      no: 9,
-      name: "Panel Surya & Baterai Cadangan",
-      role: "Sumber energi terbarukan mandiri untuk operasional 24 jam di lahan pertanian.",
-    },
-    {
-      no: 10,
-      name: "DC-DC Converter, Sekering & Distribusi Daya",
-      role: "Regulasi tegangan 5V stabil untuk ESP32-S3 & Modem 4G beserta proteksi arus pendek.",
-    },
-  ];
-
-  const stages = [
-    "Tahap 1: UI/UX Industrial IoT dan Dashboard Demo Mode.",
-    "Tahap 2: Backend HTTP REST API dan Database PostgreSQL (Supabase).",
-    "Tahap 3: Arsitektur Driver Modular untuk Sensor pH Tanah, DMS, dan DS18B20 dengan ESP32.",
-    "Tahap 4: Integrasi Komunikasi Modem 4G LTE & Autentikasi API Key.",
-    "Tahap 5: Integrasi Data Real-Time (Supabase Realtime & Polling).",
-    "Tahap 6: Progressive Web App (PWA), Pengujian Endpoint, dan Optimasi.",
-  ];
-
   return (
     <div className="space-y-6">
+      {/* Project Introduction */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
         <div className="flex items-center gap-3">
           <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-500">
@@ -249,7 +261,7 @@ export function AboutProjectView() {
           Spesifikasi 10 Komponen Perangkat Keras Terbaru
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
-          {hardwareList.map((item) => (
+          {HARDWARE_COMPONENTS.map((item) => (
             <div
               key={item.no}
               className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-start gap-3"
@@ -278,7 +290,7 @@ export function AboutProjectView() {
             Tahapan Implementasi Sistem (Tahap 1 – 6)
           </h3>
           <div className="space-y-2.5 text-xs">
-            {stages.map((st, i) => (
+            {IMPLEMENTATION_STAGES.map((st, i) => (
               <div
                 key={i}
                 className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2.5 text-slate-800 dark:text-slate-200 font-medium"
@@ -296,7 +308,7 @@ export function AboutProjectView() {
             Format Standar Payload Telemetri ESP32
           </h3>
           <pre className="p-4 rounded-xl bg-slate-950 text-emerald-400 font-mono text-xs overflow-x-auto leading-relaxed">
-{`POST /api/v1/telemetry
+            {`POST /api/v1/telemetry
 Headers:
   Content-Type: application/json
   X-API-Key: sk_soil_001_esp32_4g_key_2026

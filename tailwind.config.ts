@@ -1,18 +1,20 @@
 import type { Config } from "tailwindcss";
 
 /**
- * CLEAN BLUE-STEEL THEME
- * ---------------------------------------------------------------
- * - Mode gelap : abu-biru (steel blue-gray)
- * - Mode cerah : putih-biru (blue-white)
+ * Clean Blue-Steel Industrial IoT Theme
+ * ---------------------------------------------------------------------------
+ * - Dark mode  : Abu-biru baja (Steel Blue-Gray)
+ * - Light mode : Putih-biru bersih (Clean Blue-White)
  *
- * Seluruh komponen memakai kelas `slate-*` (netral) dan `emerald-*`
- * (aksen utama). Agar tema berganti konsisten di seluruh aplikasi tanpa
- * menulis ulang ratusan kelas, kedua palet tersebut dipetakan ulang:
- *   slate   -> abu-biru baja (steel)
- *   emerald -> biru industrial (aksen)
- * Palet `industrial` disediakan untuk kode baru.
+ * Komponen antarmuka memakai kelas utilitas `slate-*` (netral) dan
+ * `emerald-*` (aksen utama). Agar palet konsisten di seluruh aplikasi tanpa
+ * menduplikasi kelas komponen, keduanya dipetakan ulang ke palet industrial:
+ *   - `slate`   -> `steel` (abu-biru baja)
+ *   - `emerald` -> `industrialBlue` (biru aksen industrial)
  */
+
+// ─── Palet Warna Dasar Industrial ───────────────────────────────────────────
+
 const steel = {
   50: "#f5f8fc",
   100: "#e9eff7",
@@ -41,6 +43,8 @@ const industrialBlue = {
   950: "#16274a",
 };
 
+// ─── Konfigurasi Utama Tailwind CSS ─────────────────────────────────────────
+
 const config: Config = {
   darkMode: "class",
   content: [
@@ -50,6 +54,7 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // Pemetaan warna netral & aksen industrial
       colors: {
         slate: steel,
         emerald: industrialBlue,
@@ -59,7 +64,8 @@ const config: Config = {
           "accent-dark": industrialBlue[600],
         },
       },
-      // Sudut lembut namun tetap rapi
+
+      // Radius sudut lembut bergaya panel instrumen modern
       borderRadius: {
         md: "6px",
         lg: "8px",
@@ -67,22 +73,24 @@ const config: Config = {
         "2xl": "14px",
         "3xl": "18px",
       },
+
+      // Tipografi antarmuka & angka telemetri presisi
       fontFamily: {
         sans: [
-          "\"Segoe UI Variable Text\"",
-          "\"Segoe UI\"",
+          '"Segoe UI Variable Text"',
+          '"Segoe UI"',
           "-apple-system",
           "BlinkMacSystemFont",
           "Roboto",
-          "\"Helvetica Neue\"",
+          '"Helvetica Neue"',
           "system-ui",
           "sans-serif",
         ],
         mono: [
-          "\"JetBrains Mono\"",
-          "\"Cascadia Mono\"",
+          '"JetBrains Mono"',
+          '"Cascadia Mono"',
           "Consolas",
-          "\"Roboto Mono\"",
+          '"Roboto Mono"',
           "ui-monospace",
           "monospace",
         ],
@@ -91,4 +99,5 @@ const config: Config = {
   },
   plugins: [],
 };
+
 export default config;

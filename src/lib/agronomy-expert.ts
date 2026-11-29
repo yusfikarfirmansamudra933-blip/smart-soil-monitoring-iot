@@ -1,9 +1,20 @@
+/**
+ * @file agronomy-expert.ts
+ * @description Mesin Pakar Agronomi Lokal & Dokter Daun AI.
+ * Memberikan diagnosis berbasis komposisi warna daun, rekomendasi pemupukan/dolomit,
+ * pengendalian hama terpadu (PHT), serta kalibrasi target tanaman otomatis dengan
+ * memadukan pembacaan sensor tanah ESP32-S3 secara real-time.
+ */
+
 import {
   buildSensorEvaluationSummary,
   matchCropProfileFromText,
 } from "./crop-profiles";
 import { SoilDeviceConfig, SoilTelemetryRecord } from "./types";
 
+// ─── Types & Keyword Dictionaries ───────────────────────────────────────────
+
+/** Proporsi spektrum warna piksel daun hasil ekstraksi kamera/gambar di klien. */
 export interface LeafColorMetrics {
   greenPct: number;
   yellowPct: number;
@@ -11,6 +22,7 @@ export interface LeafColorMetrics {
   whitePct: number;
 }
 
+/** Keputusan terstruktur dan teks konsultasi dari mesin pakar agronomi. */
 export interface AgronomyExpertResult {
   shouldUpdateCrop: boolean;
   cropName: string;
@@ -23,9 +35,90 @@ export interface AgronomyExpertResult {
   reply: string;
 }
 
-const hasAny = (text: string, words: string[]) =>
+const FERTILIZER_KEYWORDS = [
+  "pupuk",
+  "mupuk",
+  "pemupukan",
+  "npk",
+  "urea",
+  "kcl",
+  "mkp",
+  "kno3",
+  "dolomit",
+  "kapur",
+  "kompos",
+  "kandang",
+  "poc",
+  "nutrisi",
+  "dosis",
+  "takaran",
+  "subur",
+];
+
+const PEST_OR_DISEASE_KEYWORDS = [
+  "hama",
+  "penyakit",
+  "obat",
+  "pestisida",
+  "fungisida",
+  "insektisida",
+  "keriting",
+  "kriting",
+  "kutu",
+  "thrips",
+  "trips",
+  "tungau",
+  "ulat",
+  "lalat",
+  "wereng",
+  "patek",
+  "antraknosa",
+  "layu",
+  "busuk",
+  "jamur",
+  "rontok",
+  "gugur",
+  "kuning",
+  "menguning",
+  "bercak",
+  "kerdil",
+  "bolong",
+];
+
+const WATERING_OR_SOIL_KEYWORDS = [
+  "siram",
+  "penyiraman",
+  "air",
+  "kering",
+  "basah",
+  "becek",
+  "kondisi",
+  "cek tanah",
+  "kesehatan tanah",
+  "bagus",
+  "cocok",
+];
+
+const hasAny = (text: string, words: string[]): boolean =>
   words.some((w) => text.includes(w));
 
+function isLiveSoilAcidic(
+  latest: SoilTelemetryRecord | null,
+  isOnline: boolean,
+  phMin: number
+): latest is SoilTelemetryRecord & { soil_ph: number } {
+  return Boolean(
+    isOnline &&
+      latest?.soil_ph !== null &&
+      latest?.soil_ph !== undefined &&
+      latest.sensor_status?.ph !== "not_connected" &&
+      latest.soil_ph < phMin
+  );
+}
+
+// ─── Visual Leaf Diagnosis (Dokter Daun AI) ─────────────────────────────────
+
+/** Menyusun diagnosis kesehatan daun berdasarkan rasio warna piksel dan pH tanah live. */
 export function buildLeafVisualDiagnosis(
   cropName: string,
   metrics: LeafColorMetrics,
@@ -39,9 +132,7 @@ export function buildLeafVisualDiagnosis(
 
   if (brownPct >= 12) {
     findings.push(
-      `Terdeteksi area **cokelat/hitam nekrosis cukup tinggi (${brownPct.toFixed(
-        0
-      )}%)** yang mengindikasikan gejala **Bercak Daun (*Cercospora* / *Alternaria*) atau Patek (*Antraknosa*)**.`
+      `Terdeteksi area **cokelat/hitam nekrosis cukup tinggi (${brownPct.toFixed(0)}%)** yang mengindikasikan gejala **Bercak Daun (*Cercospora* / *Alternaria*) atau Patek (*Antraknosa*)**.`
     );
     actions.push(
       "Pangkas daun yang bercak parah agar spora tidak menular, lalu semprot fungisida kontak **Mankozeb / Klorotalonil** atau kocor **Trichoderma**."
@@ -50,23 +141,11 @@ export function buildLeafVisualDiagnosis(
 
   if (yellowPct >= 15) {
     findings.push(
-      `Terdeteksi warna **kuning klorosis (${yellowPct.toFixed(
-        0
-      )}%)** yang menandakan **kekurangan unsur Nitrogen (N) / Magnesium (Mg)** atau indikasi awal **Virus Kuning (Gemini)**.`
+      `Terdeteksi warna **kuning klorosis (${yellowPct.toFixed(0)}%)** yang menandakan **kekurangan unsur Nitrogen (N) / Magnesium (Mg)** atau indikasi awal **Virus Kuning (Gemini)**.`
     );
-    if (
-      isOnline &&
-      latest?.soil_ph !== null &&
-      latest?.soil_ph !== undefined &&
-      latest.sensor_status?.ph !== "not_connected" &&
-      latest.soil_ph < phMin
-    ) {
+    if (isLiveSoilAcidic(latest, isOnline, phMin)) {
       actions.push(
-        `Sensor pH tanah Anda sedang asam (**${latest.soil_ph.toFixed(
-          2
-        )}** < ${phMin.toFixed(
-          1
-        )}), sehingga akar gagal menyerap hara! Taburkan **Kapur Dolomit 25–40g/tanaman** terlebih dahulu sebelum memupuk NPK.`
+        `Sensor pH tanah Anda sedang asam (**${latest.soil_ph.toFixed(2)}** < ${phMin.toFixed(1)}), sehingga akar gagal menyerap hara! Taburkan **Kapur Dolomit 25–40g/tanaman** terlebih dahulu sebelum memupuk NPK.`
       );
     } else {
       actions.push(
@@ -77,9 +156,7 @@ export function buildLeafVisualDiagnosis(
 
   if (whitePct >= 14) {
     findings.push(
-      `Terdeteksi bercak **keperakan / putih (${whitePct.toFixed(
-        0
-      )}%)** yang sering berkaitan dengan hisapan **Thrips, Kutu Kebul (*Bemisia*), atau Embun Tepung** di permukaan daun.`
+      `Terdeteksi bercak **keperakan / putih (${whitePct.toFixed(0)}%)** yang sering berkaitan dengan hisapan **Thrips, Kutu Kebul (*Bemisia*), atau Embun Tepung** di permukaan daun.`
     );
     actions.push(
       "Periksa balik daun; pasang **Yellow Trap** dan semprot ekstrak **Bawang Putih + Daun Mimba** (atau bahan aktif **Abamektin / Imidakloprid** bila populasi padat) pada sore hari."
@@ -88,9 +165,7 @@ export function buildLeafVisualDiagnosis(
 
   if (findings.length === 0) {
     findings.push(
-      `Dominasi pigmen **hijau klorofil sehat (${greenPct.toFixed(
-        0
-      )}%)** tampak baik tanpa bercak nekrosis maupun klorosis berat.`
+      `Dominasi pigmen **hijau klorofil sehat (${greenPct.toFixed(0)}%)** tampak baik tanpa bercak nekrosis maupun klorosis berat.`
     );
     actions.push(
       "Pertahankan jadwal penyiraman sesuai target kelembapan tanah serta semprot **Kalsium + Pupuk Hayati** preventif 10 hari sekali."
@@ -98,16 +173,12 @@ export function buildLeafVisualDiagnosis(
   }
 
   return `**Hasil Analisis Dokter Daun AI (${cropName}):**
-- **Komposisi Visual Daun:** Hijau Sehat \`${greenPct.toFixed(
-    0
-  )}%\` • Kuning Klorosis \`${yellowPct.toFixed(
-    0
-  )}%\` • Cokelat/Bercak \`${brownPct.toFixed(
-    0
-  )}%\` • Putih/Keperakan \`${whitePct.toFixed(0)}%\`
+- **Komposisi Visual Daun:** Hijau Sehat \`${greenPct.toFixed(0)}%\` • Kuning Klorosis \`${yellowPct.toFixed(0)}%\` • Cokelat/Bercak \`${brownPct.toFixed(0)}%\` • Putih/Keperakan \`${whitePct.toFixed(0)}%\`
 - **Diagnosis Utama:** ${findings.join(" ")}
 - **Tindakan Disarankan:** ${actions.join(" ")}`;
 }
+
+// ─── Fertilization & Liming Guide ───────────────────────────────────────────
 
 function buildFertilizerGuide(
   cropName: string,
@@ -116,20 +187,13 @@ function buildFertilizerGuide(
   isOnline: boolean,
   phMin: number
 ): string {
-  const phNote =
-    isOnline &&
-    latest?.soil_ph !== null &&
-    latest?.soil_ph !== undefined &&
-    latest.sensor_status?.ph !== "not_connected" &&
-    latest.soil_ph < phMin
-      ? `\n\n**Catatan Penting dari Sensor pH Live (${latest.soil_ph.toFixed(
-          2
-        )}):** Tanah Anda sedang asam (< ${phMin.toFixed(
-          1
-        )}). **Taburkan Kapur Dolomit 20–40 gram/tanaman terlebih dahulu** 5–7 hari sebelum pupuk NPK agar pupuk tidak terkunci di tanah!`
-      : "";
+  const phNote = isLiveSoilAcidic(latest, isOnline, phMin)
+    ? `\n\n**Catatan Penting dari Sensor pH Live (${latest.soil_ph.toFixed(2)}):** Tanah Anda sedang asam (< ${phMin.toFixed(1)}). **Taburkan Kapur Dolomit 20–40 gram/tanaman terlebih dahulu** 5–7 hari sebelum pupuk NPK agar pupuk tidak terkunci di tanah!`
+    : "";
 
-  if (hasAny(lowerMsg, ["dolomit", "kapur", "asam", "naikkan ph", "menaikkan ph"])) {
+  if (
+    hasAny(lowerMsg, ["dolomit", "kapur", "asam", "naikkan ph", "menaikkan ph"])
+  ) {
     return `**Panduan Menaikkan pH Tanah Asam (Kapur Dolomit) untuk ${cropName}:**
 1. **Dosis Umum:** Untuk menaikkan pH \`0.5 – 1.0\` poin, taburkan **Kapur Dolomit \`1.5 – 2 ton/ha\`** (sekitar **\`25 – 50 gram per lubang tanam\`**).
 2. **Aplikasi Tanaman Aktif:** Kocor larutan **\`1 sdm Dolomit + 2 ml Asam Humat per liter air\`** (200 ml/tanaman) di sekeliling tajuk tiap 10 hari.
@@ -145,6 +209,8 @@ function buildFertilizerGuide(
    - Kocor **NPK \`16-16-16\` + \`MKP\` / \`KNO3 Putih\`** (\`5 gram/liter\`, \`250 ml\`/tanaman) tiap **10 hari**.
    - Semprot daun dengan **\`Kalsium + Boron\`** tiap **7–10 hari** untuk mencegah bunga rontok & busuk buah.${phNote}`;
 }
+
+// ─── Integrated Pest & Disease Management (PHT) ─────────────────────────────
 
 function buildPestAndDiseaseGuide(cropName: string, lowerMsg: string): string {
   if (
@@ -182,20 +248,47 @@ function buildPestAndDiseaseGuide(cropName: string, lowerMsg: string): string {
 3. **Cek Hama Bunga:** Waspadai Thrips di kelopak bunga dan pasang perangkap **Petrogenol** untuk Lalat Buah.`;
   }
 
-  if (hasAny(lowerMsg, ["patek", "antraknosa", "busuk buah", "bercak hitam", "lalat buah"])) {
+  if (
+    hasAny(lowerMsg, [
+      "patek",
+      "antraknosa",
+      "busuk buah",
+      "bercak hitam",
+      "lalat buah",
+    ])
+  ) {
     return `**Cara Mengatasi Patek (Antraknosa), Busuk Buah & Lalat Buah pada ${cropName}:**
 1. **Sanitasi Kebun:** Petik & musnahkan buah yang terkena bercak hitam jauh dari lahan.
 2. **Perangkap Lalat Buah:** Pasang botol **Metil Eugenol (*Petrogenol*)** di tepi lahan.
 3. **Fungisida Terjadwal:** Semprot **Kalsium** + rotasi fungisida kontak (**Mankozeb / Klorotalonil**) dengan sistemik (**Azoksistrobin / Difenokonazol**) tiap 5–7 hari.`;
   }
 
-  if (hasAny(lowerMsg, ["layu", "fusarium", "bakteri", "busuk akar", "busuk batang", "rebah semai"])) {
+  if (
+    hasAny(lowerMsg, [
+      "layu",
+      "fusarium",
+      "bakteri",
+      "busuk akar",
+      "busuk batang",
+      "rebah semai",
+    ])
+  ) {
     return `**Cara Mengatasi Penyakit Layu (Fusarium / Bakteri) & Busuk Akar pada ${cropName}:**
 1. **Tes Cepat Batang di Air Bening:** Jika keluar cairan putih seperti asap susu = **Layu Bakteri (*Ralstonia*)**; jika pembuluh cokelat tanpa asap = **Layu Jamur Fusarium**.
 2. **Penanganan:** Cabut tanaman sakit, taburi lubang dengan **Dolomit**, lalu kocor tanaman sehat dengan **Trichoderma + PGPR** dan jaga pH tanah \`>= 6.0\`.`;
   }
 
-  if (hasAny(lowerMsg, ["ulat", "bolong", "berlubang", "wereng", "walang", "belalang", "keong"])) {
+  if (
+    hasAny(lowerMsg, [
+      "ulat",
+      "bolong",
+      "berlubang",
+      "wereng",
+      "walang",
+      "belalang",
+      "keong",
+    ])
+  ) {
     return `**Cara Mengatasi Ulat, Wereng & Pemakan Daun pada ${cropName}:**
 1. **Hayati/Nabati:** Semprot *Bacillus thuringiensis* (Bt) atau ekstrak daun pepaya + serai pada sore hari.
 2. **Kimia Terukur:** Gunakan bahan aktif **Emamektin Benzoat** untuk ulat, atau **Pimetrozin / Buprofezin** untuk wereng.`;
@@ -213,6 +306,12 @@ function buildPestAndDiseaseGuide(cropName: string, lowerMsg: string): string {
 3. Anda juga dapat **memotret daun tanaman lewat tombol Kamera** di bawah untuk dianalisis oleh **Dokter Daun AI**!`;
 }
 
+// ─── Local Agronomy Expert Engine ───────────────────────────────────────────
+
+/**
+ * Menjalankan mesin pakar agronomi lokal untuk menghasilkan rekomendasi budidaya,
+ * pemupukan, PHT, diagnosis daun, dan penyesuaian ambang ideal tanaman.
+ */
 export function runLocalAgronomyExpert(
   message: string,
   currentCfg: SoilDeviceConfig,
@@ -223,69 +322,9 @@ export function runLocalAgronomyExpert(
   const lower = message.toLowerCase();
   const matchedCrop = matchCropProfileFromText(message);
 
-  const asksFertilizer = hasAny(lower, [
-    "pupuk",
-    "mupuk",
-    "pemupukan",
-    "npk",
-    "urea",
-    "kcl",
-    "mkp",
-    "kno3",
-    "dolomit",
-    "kapur",
-    "kompos",
-    "kandang",
-    "poc",
-    "nutrisi",
-    "dosis",
-    "takaran",
-    "subur",
-  ]);
-
-  const asksPestOrDisease = hasAny(lower, [
-    "hama",
-    "penyakit",
-    "obat",
-    "pestisida",
-    "fungisida",
-    "insektisida",
-    "keriting",
-    "kriting",
-    "kutu",
-    "thrips",
-    "trips",
-    "tungau",
-    "ulat",
-    "lalat",
-    "wereng",
-    "patek",
-    "antraknosa",
-    "layu",
-    "busuk",
-    "jamur",
-    "rontok",
-    "gugur",
-    "kuning",
-    "menguning",
-    "bercak",
-    "kerdil",
-    "bolong",
-  ]);
-
-  const asksWateringOrSoil = hasAny(lower, [
-    "siram",
-    "penyiraman",
-    "air",
-    "kering",
-    "basah",
-    "becek",
-    "kondisi",
-    "cek tanah",
-    "kesehatan tanah",
-    "bagus",
-    "cocok",
-  ]);
+  const asksFertilizer = hasAny(lower, FERTILIZER_KEYWORDS);
+  const asksPestOrDisease = hasAny(lower, PEST_OR_DISEASE_KEYWORDS);
+  const asksWateringOrSoil = hasAny(lower, WATERING_OR_SOIL_KEYWORDS);
 
   const targetCropName = matchedCrop
     ? matchedCrop.cropName
@@ -312,23 +351,31 @@ export function runLocalAgronomyExpert(
 
   if (shouldUpdateCrop && matchedCrop) {
     sections.push(
-      `Target ideal sistem telah saya kalibrasi otomatis untuk **${matchedCrop.cropName}**:\n- **pH Tanah Ideal:** ${phMin.toFixed(
-        1
-      )} – ${phMax.toFixed(
-        1
-      )}\n- **Soil Moisture Ideal:** ${moistureMin}% – ${moistureMax}%\n- **Suhu Tanah Ideal:** ${tempMin}°C – ${tempMax}°C`
+      `Target ideal sistem telah saya kalibrasi otomatis untuk **${matchedCrop.cropName}**:\n- **pH Tanah Ideal:** ${phMin.toFixed(1)} – ${phMax.toFixed(1)}\n- **Soil Moisture Ideal:** ${moistureMin}% – ${moistureMax}%\n- **Suhu Tanah Ideal:** ${tempMin}°C – ${tempMax}°C`
     );
   }
 
   if (leafMetrics) {
     sections.push(
-      buildLeafVisualDiagnosis(targetCropName, leafMetrics, latest, isDeviceOnline, phMin)
+      buildLeafVisualDiagnosis(
+        targetCropName,
+        leafMetrics,
+        latest,
+        isDeviceOnline,
+        phMin
+      )
     );
   }
 
   if (asksFertilizer) {
     sections.push(
-      buildFertilizerGuide(targetCropName, lower, latest, isDeviceOnline, phMin)
+      buildFertilizerGuide(
+        targetCropName,
+        lower,
+        latest,
+        isDeviceOnline,
+        phMin
+      )
     );
   }
 
@@ -354,6 +401,7 @@ export function runLocalAgronomyExpert(
     sections.push(
       `**Evaluasi Sensor Live (${currentCfg.device_id} — ${targetCropName}):**\n${evalSummary}`
     );
+
     if (matchedCrop && !asksFertilizer && !asksPestOrDisease && !leafMetrics) {
       sections.push(`**Tips Budidaya:** ${matchedCrop.tips}`);
     }

@@ -1,31 +1,43 @@
-import { NextRequest, NextResponse } from "next/server";
-import { DEFAULT_DEVICE_ID, supabase } from "@/lib/supabase";
+/**
+ * @file device/status/route.ts
+ * @description Endpoint `GET /api/v1/device/status` untuk memeriksa status koneksi
+ * ESP32-S3 N16R8, sinyal Modem 4G LTE, sisa pulsa/kuota, status sensor modular,
+ * serta deteksi otomatis perangkat offline jika tidak melapor > 5 menit.
+ */
+
+import { NextRequest } from "next/server";
+import {
+  DEFAULT_DEVICE_IDENTITY,
+  isTimestampStale,
+  jsonError,
+  jsonOk,
+  PUBLIC_DEVICE_STATUS_COLUMNS,
+  resolveDeviceId,
+} from "@/lib/api-utils";
+import { supabase } from "@/lib/supabase";
+
+// ─── HTTP GET Handler ───────────────────────────────────────────────────────
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const deviceId = searchParams.get("device_id") || DEFAULT_DEVICE_ID;
+  const deviceId = resolveDeviceId(searchParams.get("device_id"));
 
   const { data: device, error } = await supabase
     .from("soil_devices")
-    .select(
-      "device_id, name, location, firmware_version, esp32_status, modem_status, signal_rssi, modem_quota_mb, modem_credit_rp, buzzer_active, sensor_ph_status, sensor_dms_status, sensor_temp_status, uptime_seconds, last_seen"
-    )
+    .select(PUBLIC_DEVICE_STATUS_COLUMNS)
     .eq("device_id", deviceId)
     .maybeSingle();
 
   if (error) {
-    return NextResponse.json(
-      { error: "Failed to fetch device status", details: error.message },
-      { status: 500 }
-    );
+    return jsonError("Failed to fetch device status", 500, {
+      details: error.message,
+    });
   }
 
   if (!device) {
-    return NextResponse.json({
+    return jsonOk({
       device_id: deviceId,
-      name: "Smart Soil Station #1",
-      location: "Blok A - Lahan Pertanian Utama",
-      firmware_version: "v1.2.0-esp32-4g",
+      ...DEFAULT_DEVICE_IDENTITY,
       esp32_status: "offline",
       modem_status: "disconnected",
       signal_rssi: null,
@@ -38,12 +50,9 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const lastSeenMs = device.last_seen
-    ? new Date(device.last_seen).getTime()
-    : 0;
-  const isOffline = !device.last_seen || Date.now() - lastSeenMs > 5 * 60 * 1000;
+  const isOffline = isTimestampStale(device.last_seen);
 
-  return NextResponse.json({
+  return jsonOk({
     ...device,
     esp32_status: isOffline ? "offline" : device.esp32_status,
     modem_status: isOffline ? "disconnected" : device.modem_status,

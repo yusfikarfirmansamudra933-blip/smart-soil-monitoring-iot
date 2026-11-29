@@ -1,5 +1,14 @@
+/**
+ * Root Layout Aplikasi Smart Soil Monitoring IoT (Next.js 15 App Router)
+ * Mengatur metadata SEO, konfigurasi Progressive Web App (PWA), viewport, dan tema dasar.
+ */
+
+import React from "react";
 import type { Metadata, Viewport } from "next";
+
 import "./globals.css";
+
+// ─── Metadata & PWA Manifest ────────────────────────────────────────────────
 
 export const metadata: Metadata = {
   title: "Smart Soil Monitoring IoT | Industrial ESP32 & 4G Dashboard",
@@ -17,6 +26,8 @@ export const metadata: Metadata = {
   },
 };
 
+// ─── Viewport & Theme Color ─────────────────────────────────────────────────
+
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#eef3f9" },
@@ -26,6 +37,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
 };
+
+// ─── Root HTML Shell ────────────────────────────────────────────────────────
 
 export default function RootLayout({
   children,

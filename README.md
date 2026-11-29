@@ -26,6 +26,57 @@ Aplikasi web profesional bergaya **Industrial IoT** untuk memantau kondisi tanah
 
 ---
 
+## Arsitektur & Struktur Direktori Proyek
+
+Seluruh kode sumber aplikasi web, basis data, firmware mikrokontroler, desain PCB, serta *pipeline* aset animasi 3D diorganisasikan secara modular dalam satu repositori terpadu:
+
+```text
+smart-soil-monitoring-iot/
+├── src/                                   # Aplikasi Web Next.js 15 (App Router + TypeScript)
+│   ├── app/                               # Halaman utama, layout global, & endpoint REST API (/api/v1/*)
+│   ├── components/                        # Komponen UI terstruktur (layout, dashboard, history, ai, device)
+│   ├── hooks/                             # Custom React hooks state telemetri & sinkronisasi perangkat
+│   └── lib/                               # Driver sensor modular, klien Supabase, AI agronomis, & tipe data
+├── public/                                # Aset statis PWA (manifest.json, sw.js, ikon SVG, paket firmware)
+├── supabase/
+│   └── migrations/                        # Skema tabel PostgreSQL, indeks telemetri, & kebijakan RLS
+├── firmware/
+│   ├── README.md                          # Dokumentasi arsitektur firmware dual-core & panduan flash
+│   └── esp32_smart_soil/                  # Firmware modular ESP32-S3 N16R8 (Dual-Core PSRAM + LittleFS)
+│       ├── esp32_smart_soil.ino           # Orkestrasi utama telemetri, WiFi/4G, & sinkronisasi konfigurasi
+│       ├── firmware_config.h              # Konstanta pin GPIO, interval telemetri, & kredensial default
+│       ├── sensor_drivers.h               # Driver modular DS18B20, Capacitive Moisture, & pH Analog/DMS
+│       ├── psram_filter_and_coulomb.h     # Filter sinyal di 8MB OPI PSRAM & penghitung energi baterai (Wh)
+│       ├── modem_quota_reader.h           # Pembaca SMS sisa kuota/pulsa pada MiFi 4G ZTE MF90
+│       ├── offline_logger.h               # Penyimpanan antrean offline otomatis di 16MB Flash (LittleFS)
+│       └── local_portal.h                 # Portal konfigurasi WiFi lokal tanpa laptop (SoftAP / mDNS)
+├── hardware/                              # Skematik & Layout PCB Autodesk EAGLE (150 mm × 90 mm)
+│   ├── README.md                          # Dokumentasi desain papan sirkuit & tata letak zona komponen
+│   └── eagle/
+│       ├── generate_eagle_project.py      # Script Python generator otomatis file .sch & .brd
+│       └── smart_soil_iot/                # Output skematik (.sch) & board PCB (.brd) siap pakai
+├── blender/                               # Pipeline Python Video Animasi Promosi 3D (Blender EEVEE)
+│   ├── README.md                          # Panduan eksekusi pipeline audio, tekstur UI, & render 3D
+│   ├── generate_audio.py                  # Generator voiceover TTS Bahasa Indonesia, BGM, & timings.json
+│   ├── generate_ui_textures.py            # Generator kartu UI frosted-glass 2x supersampled (Pillow)
+│   ├── create_promo_animation.py          # Builder adegan 3D & koreografi kamera otomatis Blender
+│   ├── audio/                             # Klip suara narasi, metadata frame, & master audio WAV
+│   ├── textures_v3/                       # Tekstur kartu UI Frosted Glass aktif untuk adegan 3D
+│   └── output/                            # Hasil akhir video MP4 & grid pratinjau adegan
+├── .editorconfig                          # Standarisasi indentasi lintas bahasa (TS/CSS/SQL/C++/Python)
+├── .prettierrc.json                       # Konfigurasi format kode otomatis proyek
+├── next.config.mjs                        # Konfigurasi Next.js & HTTP Security Headers
+├── tailwind.config.ts                     # Tema warna Industrial Blue-Steel & tipografi Tailwind CSS
+└── package.json                           # Dependensi dan skrip npm proyek
+```
+
+Dokumentasi khusus untuk sub-modul firmware, rekayasa perangkat keras, dan animasi 3D:
+- **Arsitektur Firmware ESP32-S3 N16R8**: [firmware/README.md](firmware/README.md)
+- **Desain Skematik & PCB EAGLE**: [hardware/README.md](hardware/README.md)
+- **Pipeline Animasi Promosi 3D Blender**: [blender/README.md](blender/README.md)
+
+---
+
 ## Komponen Utama Perangkat Keras
 1. **ESP32-S3 N16R8** — Otak utama (Dual-core, 16MB Flash, 8MB OPI PSRAM, I2C, ADC1, UART).
 2. **2× Sensor Arus & Tegangan DC INA226** — 16-bit I2C bidirectional monitor (`0x40` untuk **Panel Surya**, `0x41` untuk **Baterai**).

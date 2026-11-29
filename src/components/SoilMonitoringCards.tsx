@@ -1,6 +1,13 @@
 "use client";
 
-import React from "react";
+/**
+ * Komponen Utama: SoilMonitoringCards
+ * Menampilkan tiga kartu pemantauan tanah utama (Soil pH, Soil Moisture DMS,
+ * Soil Temperature DS18B20 Waterproof) lengkap dengan mini-grafik Recharts dan
+ * tabel log pembacaan terbaru pada mode tampilan detail.
+ */
+
+import React, { useMemo } from "react";
 import {
   Activity,
   AlertCircle,
@@ -21,17 +28,20 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  SoilDeviceConfig,
-  SoilDeviceStatus,
-  SoilTelemetryRecord,
-} from "@/lib/types";
+
 import {
   convertDmsRawToPercent,
   evaluateMoistureCategory,
   evaluatePhCategory,
   evaluateTemperatureCategory,
 } from "@/lib/sensor-drivers";
+import {
+  SoilDeviceConfig,
+  SoilDeviceStatus,
+  SoilTelemetryRecord,
+} from "@/lib/types";
+
+// ─── Props & Constants ──────────────────────────────────────────────────────
 
 interface SoilMonitoringProps {
   latest: SoilTelemetryRecord | null;
@@ -42,7 +52,17 @@ interface SoilMonitoringProps {
   onToggleDmsCalibrated?: (calibrated: boolean) => void;
 }
 
-function formatTime(iso: string | null | undefined) {
+const MINI_TOOLTIP_STYLE = {
+  backgroundColor: "#202c3d",
+  borderColor: "#3a4a61",
+  color: "#f8fafc",
+  fontSize: "12px",
+  borderRadius: "8px",
+};
+
+// ─── Helpers & Sub-Components ───────────────────────────────────────────────
+
+function formatTime(iso: string | null | undefined): string {
   if (!iso) return "Belum ada data";
   try {
     return new Date(iso).toLocaleString("id-ID", {
@@ -82,16 +102,21 @@ function SensorConnectionBadge({ status }: { status: string }) {
   );
 }
 
+// ─── Main Component ─────────────────────────────────────────────────────────
+
 export function SoilMonitoringCards({
   latest,
   history,
   deviceStatus,
   config,
   detailedView = false,
-  onToggleDmsCalibrated,
 }: SoilMonitoringProps) {
+  // ─── Sensor Connection & Value Evaluation ─────────────────────────────────
+
   const phStatus =
-    latest?.sensor_status?.ph || deviceStatus.sensor_ph_status || "not_connected";
+    latest?.sensor_status?.ph ||
+    deviceStatus.sensor_ph_status ||
+    "not_connected";
   const dmsStatus =
     latest?.sensor_status?.dms ||
     deviceStatus.sensor_dms_status ||
@@ -134,7 +159,9 @@ export function SoilMonitoringCards({
     config.temp_max_alarm
   );
 
-  const chartData = React.useMemo(
+  // ─── Memoized Chart & Log Rows ────────────────────────────────────────────
+
+  const chartData = useMemo(
     () =>
       history.slice(-20).map((item) => ({
         time: new Date(item.ts).toLocaleTimeString("id-ID", {
@@ -143,21 +170,23 @@ export function SoilMonitoringCards({
           second: "2-digit",
         }),
         ph: item.soil_ph,
-        moisture: config.dms_calibrated ? item.soil_moisture : item.soil_dms_raw,
+        moisture: config.dms_calibrated
+          ? item.soil_moisture
+          : item.soil_dms_raw,
         dmsRaw: item.soil_dms_raw,
         temperature: item.soil_temperature,
       })),
     [history, config.dms_calibrated]
   );
 
-  const recentRows = React.useMemo(
+  const recentRows = useMemo(
     () => (detailedView ? [...history].reverse().slice(0, 6) : []),
     [history, detailedView]
   );
 
   return (
     <div className="space-y-6">
-      {/* Three Main Soil Monitoring Cards */}
+      {/* ─── Three Primary Soil Cards ────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* CARD A: SOIL pH */}
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col justify-between">
@@ -262,15 +291,7 @@ export function SoilMonitoringCards({
                       stroke="#62758f"
                       width={28}
                     />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#202c3d",
-                        borderColor: "#3a4a61",
-                        color: "#f8fafc",
-                        fontSize: "12px",
-                        borderRadius: "8px",
-                      }}
-                    />
+                    <Tooltip contentStyle={MINI_TOOLTIP_STYLE} />
                     <Area
                       type="monotone"
                       dataKey="ph"
@@ -386,15 +407,7 @@ export function SoilMonitoringCards({
                       stroke="#62758f"
                       width={34}
                     />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#202c3d",
-                        borderColor: "#3a4a61",
-                        color: "#f8fafc",
-                        fontSize: "12px",
-                        borderRadius: "8px",
-                      }}
-                    />
+                    <Tooltip contentStyle={MINI_TOOLTIP_STYLE} />
                     <Area
                       type="monotone"
                       dataKey="moisture"
@@ -526,15 +539,7 @@ export function SoilMonitoringCards({
                       stroke="#62758f"
                       width={28}
                     />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#202c3d",
-                        borderColor: "#3a4a61",
-                        color: "#f8fafc",
-                        fontSize: "12px",
-                        borderRadius: "8px",
-                      }}
-                    />
+                    <Tooltip contentStyle={MINI_TOOLTIP_STYLE} />
                     <Area
                       type="monotone"
                       dataKey="temperature"
@@ -563,7 +568,7 @@ export function SoilMonitoringCards({
         </div>
       </div>
 
-      {/* Detailed View section when user is on "Soil Monitoring" menu */}
+      {/* ─── Detailed Log Table (Shown on Soil Monitoring Tab) ──────────── */}
       {detailedView && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
           <div className="flex items-center justify-between">
@@ -588,15 +593,22 @@ export function SoilMonitoringCards({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {recentRows.length > 0 ? (
                   recentRows.map((row, i) => (
-                    <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <tr
+                      key={i}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                    >
                       <td className="py-2.5 pr-3 font-mono text-slate-500">
                         {formatTime(row.ts)}
                       </td>
                       <td className="py-2.5 px-3 font-semibold">
-                        {row.soil_ph !== null ? row.soil_ph.toFixed(2) : "Not Connected"}
+                        {row.soil_ph !== null
+                          ? row.soil_ph.toFixed(2)
+                          : "Not Connected"}
                       </td>
                       <td className="py-2.5 px-3 font-mono">
-                        {row.soil_dms_raw !== null ? row.soil_dms_raw : "Not Connected"}
+                        {row.soil_dms_raw !== null
+                          ? row.soil_dms_raw
+                          : "Not Connected"}
                       </td>
                       <td className="py-2.5 px-3 font-semibold text-emerald-600 dark:text-emerald-400">
                         {config.dms_calibrated && row.soil_moisture !== null

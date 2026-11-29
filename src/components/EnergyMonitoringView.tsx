@@ -1,5 +1,12 @@
 "use client";
 
+/**
+ * Komponen Utama: EnergyMonitoringView
+ * Memantau 12 parameter kelistrikan & Coulomb Counting dari 2× Sensor INA226
+ * (0x40 Panel Surya & 0x41 Baterai 3S) + CN3791 MPPT Solar Charge Controller.
+ * Menampilkan "Not Available" secara jujur apabila sensor belum mengirim data.
+ */
+
 import React from "react";
 import {
   Battery,
@@ -20,15 +27,18 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+
+import {
+  determineChargingStatus,
+  estimateBatteryPercentage,
+} from "@/lib/sensor-drivers";
 import {
   SoilDeviceConfig,
   SoilDeviceStatus,
   SoilTelemetryRecord,
 } from "@/lib/types";
-import {
-  determineChargingStatus,
-  estimateBatteryPercentage,
-} from "@/lib/sensor-drivers";
+
+// ─── Props & Constants ──────────────────────────────────────────────────────
 
 interface EnergyMonitoringProps {
   latest: SoilTelemetryRecord | null;
@@ -36,6 +46,43 @@ interface EnergyMonitoringProps {
   deviceStatus: SoilDeviceStatus;
   config: SoilDeviceConfig;
 }
+
+const STATUS_BADGE_STYLES: Record<string, string> = {
+  Charging:
+    "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
+  "Battery Full":
+    "bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30",
+  "Battery Low":
+    "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
+  Discharging:
+    "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
+  "System Offline":
+    "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-400",
+  "Not Available":
+    "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-400",
+};
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+function formatMetric(val: number | null, unit: string) {
+  if (val === null || val === undefined || isNaN(val)) {
+    return (
+      <span className="text-base font-bold text-slate-400 dark:text-slate-500">
+        Not Available
+      </span>
+    );
+  }
+  return (
+    <div className="flex items-baseline gap-1.5">
+      <span className="text-3xl font-extrabold text-slate-900 dark:text-white">
+        {val.toFixed(2)}
+      </span>
+      <span className="text-sm font-semibold text-slate-500">{unit}</span>
+    </div>
+  );
+}
+
+// ─── Component ──────────────────────────────────────────────────────────────
 
 export function EnergyMonitoringView({
   latest,
@@ -45,11 +92,17 @@ export function EnergyMonitoringView({
 }: EnergyMonitoringProps) {
   const esp32Online = deviceStatus.esp32_status === "online";
 
+  // ─── Live Electrical Metrics (INA226 #1 Solar & INA226 #2 Battery) ────────
+
   const batteryVoltage = esp32Online ? latest?.battery_voltage ?? null : null;
   const batteryCurrent = esp32Online ? latest?.battery_current ?? null : null;
   const batteryPower = esp32Online ? latest?.battery_power ?? null : null;
-  const batteryEnergyWh = esp32Online ? latest?.battery_energy_wh ?? null : null;
-  const batteryRemainingHours = esp32Online ? latest?.battery_remaining_hours ?? null : null;
+  const batteryEnergyWh = esp32Online
+    ? latest?.battery_energy_wh ?? null
+    : null;
+  const batteryRemainingHours = esp32Online
+    ? latest?.battery_remaining_hours ?? null
+    : null;
   const batteryPct = estimateBatteryPercentage(batteryVoltage);
 
   const solarVoltage = esp32Online ? latest?.solar_voltage ?? null : null;
@@ -65,21 +118,6 @@ export function EnergyMonitoringView({
     explicitStatus: latest?.charging_status,
   });
 
-  const statusBadgeStyle: Record<string, string> = {
-    Charging:
-      "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
-    "Battery Full":
-      "bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30",
-    "Battery Low":
-      "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
-    Discharging:
-      "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-    "System Offline":
-      "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-400",
-    "Not Available":
-      "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-400",
-  };
-
   const chartData = history.slice(-24).map((r) => ({
     time: new Date(r.ts).toLocaleTimeString("id-ID", {
       hour: "2-digit",
@@ -89,33 +127,15 @@ export function EnergyMonitoringView({
     solar_voltage: r.solar_voltage,
   }));
 
-  const formatMetric = (val: number | null, unit: string) => {
-    if (val === null || val === undefined || isNaN(val)) {
-      return (
-        <span className="text-base font-bold text-slate-400 dark:text-slate-500">
-          Not Available
-        </span>
-      );
-    }
-    return (
-      <div className="flex items-baseline gap-1.5">
-        <span className="text-3xl font-extrabold text-slate-900 dark:text-white">
-          {val.toFixed(2)}
-        </span>
-        <span className="text-sm font-semibold text-slate-500">{unit}</span>
-      </div>
-    );
-  };
-
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
+      {/* ─── Header Banner ────────────────────────────────────────────────── */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <Sun className="w-6 h-6 text-emerald-500" />
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-              Solar & Battery Energy Monitoring
+              Solar &amp; Battery Energy Monitoring
             </h2>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -128,8 +148,8 @@ export function EnergyMonitoringView({
         <div className="flex flex-wrap items-center gap-3">
           <div
             className={`px-4 py-2 rounded-xl border text-sm font-bold flex items-center gap-2 ${
-              statusBadgeStyle[chargingStatus] ||
-              statusBadgeStyle["Not Available"]
+              STATUS_BADGE_STYLES[chargingStatus] ||
+              STATUS_BADGE_STYLES["Not Available"]
             }`}
           >
             {chargingStatus === "Charging" && (
@@ -152,7 +172,7 @@ export function EnergyMonitoringView({
         </div>
       </div>
 
-      {/* 12 Energy & Coulomb Counting Metric Cards */}
+      {/* ─── 12 Energy & Coulomb Counting Metric Cards ────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* 1. Tegangan Baterai */}
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
@@ -224,8 +244,8 @@ export function EnergyMonitoringView({
           <div className="pt-1">
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-sm font-bold border ${
-                statusBadgeStyle[chargingStatus] ||
-                statusBadgeStyle["Not Available"]
+                STATUS_BADGE_STYLES[chargingStatus] ||
+                STATUS_BADGE_STYLES["Not Available"]
               }`}
             >
               {chargingStatus}
@@ -318,7 +338,7 @@ export function EnergyMonitoringView({
         </div>
       </div>
 
-      {/* Battery Voltage History Chart */}
+      {/* ─── Battery Voltage History Chart ────────────────────────────────── */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -333,11 +353,7 @@ export function EnergyMonitoringView({
               <AreaChart data={chartData}>
                 <defs>
                   <linearGradient id="battGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop
-                      offset="5%"
-                      stopColor="#3383f5"
-                      stopOpacity={0.35}
-                    />
+                    <stop offset="5%" stopColor="#3383f5" stopOpacity={0.35} />
                     <stop offset="95%" stopColor="#3383f5" stopOpacity={0} />
                   </linearGradient>
                 </defs>
