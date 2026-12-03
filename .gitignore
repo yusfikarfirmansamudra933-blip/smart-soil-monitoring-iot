@@ -23,8 +23,9 @@
 *.tsbuildinfo
 next-env.d.ts
 
-# ─── ESP32-S3 Firmware / PlatformIO Build Cache ─────────────────────────────
+# ─── ESP32-S3 Firmware / PlatformIO & KiCad Local History ──────────────────
 firmware/esp32_smart_soil/.pio/
+**/.history/
 
 # ─── Python Bytecode & Cache ────────────────────────────────────────────────
 __pycache__/
