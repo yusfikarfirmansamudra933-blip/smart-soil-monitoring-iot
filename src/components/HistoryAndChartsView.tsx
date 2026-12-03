@@ -38,6 +38,7 @@ interface HistoryViewProps {
   selectedRange: TimeRangeOption;
   onSelectRange: (range: TimeRangeOption) => void;
   config: SoilDeviceConfig;
+  latest?: SoilTelemetryRecord | null;
   onRefresh: () => void;
 }
 
@@ -50,6 +51,7 @@ export function HistoryAndChartsView({
   selectedRange,
   onSelectRange,
   config,
+  latest,
   onRefresh,
 }: HistoryViewProps) {
   const [startDate, setStartDate] = useState<string>("");
@@ -109,7 +111,10 @@ export function HistoryAndChartsView({
   };
 
   const handleExportPDF = () => {
-    exportTelemetryToPdf(reversedTable, selectedRange);
+    exportTelemetryToPdf(reversedTable, selectedRange, {
+      config,
+      latest: latest ?? reversedTable[0] ?? null,
+    });
   };
 
   return (
@@ -177,7 +182,7 @@ export function HistoryAndChartsView({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white dark:bg-slate-700 dark:hover:bg-slate-600 transition shadow-sm"
             >
               <FileText className="w-4 h-4" />
-              Export PDF
+              Laporan Kesehatan PDF
             </button>
           </div>
         </div>

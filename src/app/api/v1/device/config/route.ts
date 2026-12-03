@@ -24,10 +24,43 @@ function buildValidatedConfigPayload(
   deviceId: string,
   body: Record<string, unknown>
 ): Record<string, unknown> {
+  const rawPlantingDate =
+    body.planting_date === null || body.planting_date === ""
+      ? null
+      : typeof body.planting_date === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(body.planting_date.trim())
+        ? body.planting_date.trim()
+        : undefined;
+
+  const hasLat =
+    body.weather_lat !== undefined &&
+    body.weather_lat !== null &&
+    !Number.isNaN(Number(body.weather_lat));
+  const hasLon =
+    body.weather_lon !== undefined &&
+    body.weather_lon !== null &&
+    !Number.isNaN(Number(body.weather_lon));
+
   return {
     device_id: deviceId,
     ...(body.active_crop
       ? { active_crop: String(body.active_crop).slice(0, 60) }
+      : {}),
+    ...(rawPlantingDate !== undefined
+      ? { planting_date: rawPlantingDate }
+      : {}),
+    ...(hasLat
+      ? { weather_lat: clampNumber(Number(body.weather_lat), -90, 90) }
+      : {}),
+    ...(hasLon
+      ? { weather_lon: clampNumber(Number(body.weather_lon), -180, 180) }
+      : {}),
+    ...(typeof body.weather_location_name === "string"
+      ? {
+          weather_location_name:
+            body.weather_location_name.trim().slice(0, 80) ||
+            "Lokasi Kebun",
+        }
       : {}),
     read_interval_sec: clampNumber(
       Number(body.read_interval_sec ?? 2) || 2,

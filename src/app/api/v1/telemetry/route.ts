@@ -135,6 +135,21 @@ export async function POST(req: NextRequest) {
         modem_quota_mb: normalized.modem_quota_mb ?? null,
         modem_credit_rp: normalized.modem_credit_rp ?? null,
         buzzer_active: modemEval.effectiveBuzzerActive,
+        edge_moisture_slope_per_hr:
+          normalized.edge_moisture_slope_per_hr ?? null,
+        edge_hours_to_dryout: normalized.edge_hours_to_dryout ?? null,
+        edge_anomaly_status: normalized.edge_anomaly_status ?? null,
+        edge_noise_rms_adc: normalized.edge_noise_rms_adc ?? null,
+        psram_used_kb:
+          normalized.psram_used_kb !== null &&
+          normalized.psram_used_kb !== undefined
+            ? Math.round(normalized.psram_used_kb)
+            : null,
+        psram_buffer_samples:
+          normalized.psram_buffer_samples !== null &&
+          normalized.psram_buffer_samples !== undefined
+            ? Math.round(normalized.psram_buffer_samples)
+            : null,
         sensor_status: normalized.sensor_status,
         is_demo: normalized.is_demo,
       })

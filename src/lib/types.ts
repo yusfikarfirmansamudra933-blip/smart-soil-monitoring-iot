@@ -84,6 +84,14 @@ export interface SoilTelemetryRecord {
   modem_credit_rp?: number | null; // Sisa pulsa Modem 4G (Rp)
   buzzer_active?: boolean; // Active Buzzer menyala otomatis saat pulsa/kuota menipis
 
+  // On-Device Edge AI (ESP32-S3 Core 0 + 8MB OPI PSRAM Ring Buffer)
+  edge_moisture_slope_per_hr?: number | null; // Laju perubahan kelembapan tanah (%/jam)
+  edge_hours_to_dryout?: number | null; // Prediksi jam menuju batas kering (moisture_min_alarm)
+  edge_anomaly_status?: string | null; // normal | loose_wire_noise | emi_spike | probe_rail_fault | sensor_offline
+  edge_noise_rms_adc?: number | null; // Jitter RMS sinyal mentah 10Hz (ADC LSB)
+  psram_used_kb?: number | null; // Pemakaian aktif memori 8MB OPI PSRAM (KB)
+  psram_buffer_samples?: number | null; // Jumlah sampel historis di dalam ring buffer PSRAM
+
   // Metadata Status Sensor & Pemisahan Mode Demo
   sensor_status: SensorStatusMap;
   is_demo: boolean;
@@ -116,6 +124,10 @@ export interface SoilDeviceStatus {
 export interface SoilDeviceConfig {
   device_id: string;
   active_crop?: string;
+  planting_date?: string | null;
+  weather_lat?: number | null;
+  weather_lon?: number | null;
+  weather_location_name?: string | null;
 
   // Interval Pembacaan & Pengiriman Telemetri
   read_interval_sec: number;

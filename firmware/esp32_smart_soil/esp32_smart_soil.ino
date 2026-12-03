@@ -36,6 +36,7 @@
 #include "modem_quota_reader.h"
 #include "offline_logger.h"
 #include "psram_filter_and_coulomb.h"
+#include "psram_edge_ai.h"
 #include "local_portal.h"
 
 // ============================================================================
@@ -43,11 +44,12 @@
 // ============================================================================
 const ModemSmsSourceMode MODEM_SMS_MODE = MODEM_SMS_HTTP_ZTE;
 
-float         modemQuotaMinMb    = DEFAULT_MODEM_QUOTA_MIN_MB;
-float         modemCreditMinRp   = DEFAULT_MODEM_CREDIT_MIN_RP;
-float         batteryLowAlarmV   = DEFAULT_BATTERY_LOW_ALARM_V;
-bool          buzzerEnabled      = DEFAULT_BUZZER_ENABLED;
-unsigned long sendIntervalMs     = DEFAULT_SEND_INTERVAL_MS;
+float         modemQuotaMinMb     = DEFAULT_MODEM_QUOTA_MIN_MB;
+float         modemCreditMinRp    = DEFAULT_MODEM_CREDIT_MIN_RP;
+float         batteryLowAlarmV    = DEFAULT_BATTERY_LOW_ALARM_V;
+float         moistureMinAlarmPct = 60.0f;
+bool          buzzerEnabled       = DEFAULT_BUZZER_ENABLED;
+unsigned long sendIntervalMs      = DEFAULT_SEND_INTERVAL_MS;
 
 // ============================================================================
 // 2. INSTANSIASI OBJEK DRIVER HARDWARE, MODEM, PORTAL, & LOGGER
@@ -84,25 +86,27 @@ PsramSignalFilter psramSolarPFilter(32, 0.02f, 0.10f);
 PsramSignalFilter psramBattVFilter(32, 0.01f, 0.08f);
 PsramSignalFilter psramBattIFilter(32, 0.02f, 0.10f);
 PsramSignalFilter psramBattPFilter(32, 0.02f, 0.10f);
+PsramEdgeAiEngine psramEdgeAi;
 
 // ============================================================================
 // 4. STATE BERSAMA ANTAR-CORE (SHARED STATE & SYNCHRONIZATION PRIMITIVES)
 // ============================================================================
 struct SharedSensorState {
-  SoilPhReading   ph           = { false, NAN, 0, "not_connected" };
-  SoilDmsReading  cap          = { false, true, NAN, 0, "not_connected" };
-  SoilTempReading temp         = { false, NAN, "not_connected" };
-  float           hwTempC      = NAN;
-  float           solarV       = NAN;
-  float           solarI       = NAN;
-  float           solarP       = NAN;
-  float           solarWh      = NAN;
-  float           battV        = NAN;
-  float           battI        = NAN;
-  float           battP        = NAN;
-  float           battWh       = NAN;
-  float           battRemHours = NAN;
-  bool            psramActive  = false;
+  SoilPhReading     ph           = { false, NAN, 0, "not_connected" };
+  SoilDmsReading    cap          = { false, true, NAN, 0, "not_connected" };
+  SoilTempReading   temp         = { false, NAN, "not_connected" };
+  EdgeAiDiagnostics edgeAi;
+  float             hwTempC      = NAN;
+  float             solarV       = NAN;
+  float             solarI       = NAN;
+  float             solarP       = NAN;
+  float             solarWh      = NAN;
+  float             battV        = NAN;
+  float             battI        = NAN;
+  float             battP        = NAN;
+  float             battWh       = NAN;
+  float             battRemHours = NAN;
+  bool              psramActive  = false;
 };
 
 SharedSensorState sharedState;
@@ -305,11 +309,21 @@ void sensorCore0Task(void* pvParameters) {
     }
     tickCounter++;
 
-    // 7. Publikasi hasil terfilter ke SharedSensorState (thread-safe)
+    // 7. On-Device Edge AI (8MB OPI PSRAM Ring Buffer + OLS Dryout + Probe Fault)
+    psramEdgeAi.pushSample100ms(
+      rawPh.connected, rawPh.rawValue, rawPh.phValue,
+      rawCap.connected, rawCap.rawValue, rawCap.moisturePercent,
+      cachedTemp.connected, cachedTemp.temperatureC,
+      moistureMinAlarmPct
+    );
+    EdgeAiDiagnostics edgeSnap = psramEdgeAi.getDiagnostics();
+
+    // 8. Publikasi hasil terfilter ke SharedSensorState (thread-safe)
     if (xSemaphoreTake(stateMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
       sharedState.ph           = rawPh;
       sharedState.cap          = rawCap;
       sharedState.temp         = cachedTemp;
+      sharedState.edgeAi       = edgeSnap;
       sharedState.hwTempC      = cachedHwTemp;
       sharedState.solarV       = sV;
       sharedState.solarI       = sI;
@@ -351,11 +365,13 @@ void syncRemoteDeviceConfig() {
     float  cMin    = extractJsonNumber(body, "modem_credit_min_rp", modemCreditMinRp);
     float  sendSec = extractJsonNumber(body, "send_interval_sec", sendIntervalMs / 1000.0f);
     float  bLow    = extractJsonNumber(body, "battery_low_alarm", batteryLowAlarmV);
+    float  mMin    = extractJsonNumber(body, "moisture_min_alarm", moistureMinAlarmPct);
 
-    if (qMin > 0)                      modemQuotaMinMb  = qMin;
-    if (cMin >= 0)                     modemCreditMinRp = cMin;
-    if (sendSec >= 1)                  sendIntervalMs   = (unsigned long)(sendSec * 1000.0f);
-    if (bLow >= 9.0f && bLow <= 13.0f) batteryLowAlarmV = bLow;
+    if (qMin > 0)                       modemQuotaMinMb     = qMin;
+    if (cMin >= 0)                      modemCreditMinRp    = cMin;
+    if (sendSec >= 1)                   sendIntervalMs      = (unsigned long)(sendSec * 1000.0f);
+    if (bLow >= 9.0f && bLow <= 13.0f)  batteryLowAlarmV    = bLow;
+    if (mMin >= 5.0f && mMin <= 95.0f)  moistureMinAlarmPct = mMin;
 
     if (body.indexOf("\"buzzer_enabled\":false") >= 0) {
       buzzerEnabled = false;
@@ -512,9 +528,10 @@ void setup() {
   psramBattVFilter.begin();
   psramBattIFilter.begin();
   psramBattPFilter.begin();
+  psramEdgeAi.begin();
 
   Serial.printf(
-    "[PSRAM] Total: %u KB | Free: %u KB | Filter in PSRAM: %s\n",
+    "[PSRAM] Total: %u KB | Free: %u KB | Edge AI Ring Buffer + Filter in OPI PSRAM: %s\n",
     ESP.getPsramSize() / 1024,
     ESP.getFreePsram() / 1024,
     psramPhFilter.isUsingPsram() ? "YES" : "NO"
@@ -682,10 +699,16 @@ void loop() {
     payload += "\"battery_remaining_hours\":" + (isnan(snap.battRemHours)     ? "null" : String(snap.battRemHours, 1))      + ",";
     payload += "\"power_save_mode\":false,";
     payload += "\"signal_rssi\":"             + String(rssiVal)                                                             + ",";
-    payload += "\"modem_quota_mb\":"          + (isnan(quotaMb)               ? "null" : String(quotaMb, 0))                + ",";
-    payload += "\"modem_credit_rp\":"         + (isnan(creditRp)              ? "null" : String(creditRp, 0))               + ",";
-    payload += "\"buzzer_active\":"           + String(buzzerActive ? "true" : "false")                                     + ",";
-    payload += "\"uptime_seconds\":"          + String(millis() / 1000)                                                     + ",";
+    payload += "\"modem_quota_mb\":"               + (isnan(quotaMb)                            ? "null" : String(quotaMb, 0))                            + ",";
+    payload += "\"modem_credit_rp\":"              + (isnan(creditRp)                           ? "null" : String(creditRp, 0))                           + ",";
+    payload += "\"buzzer_active\":"                + String(buzzerActive ? "true" : "false")                                                              + ",";
+    payload += "\"edge_moisture_slope_per_hr\":"   + (isnan(snap.edgeAi.moistureSlopePerHr)     ? "null" : String(snap.edgeAi.moistureSlopePerHr, 2))     + ",";
+    payload += "\"edge_hours_to_dryout\":"         + (isnan(snap.edgeAi.hoursToDryout)          ? "null" : String(snap.edgeAi.hoursToDryout, 1))          + ",";
+    payload += "\"edge_anomaly_status\":\""        + String(snap.edgeAi.anomalyStatus)                                                                    + "\",";
+    payload += "\"edge_noise_rms_adc\":"           + (isnan(snap.edgeAi.noiseRmsAdc)            ? "null" : String(snap.edgeAi.noiseRmsAdc, 2))            + ",";
+    payload += "\"psram_used_kb\":"                + String(snap.edgeAi.psramUsedKb)                                                                      + ",";
+    payload += "\"psram_buffer_samples\":"         + String(snap.edgeAi.bufferedSamples)                                                                  + ",";
+    payload += "\"uptime_seconds\":"               + String(millis() / 1000)                                                                              + ",";
     payload += "\"sensor_status\":{";
     payload += "\"ph\":\""          + String(snap.ph.status)   + "\",";
     payload += "\"dms\":\""         + String(moistStatus)      + "\",";

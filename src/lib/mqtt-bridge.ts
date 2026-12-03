@@ -105,6 +105,20 @@ export function normalizeTelemetryPayload(
     modem_credit_rp: parseFiniteNumber(rawPayload.modem_credit_rp),
     buzzer_active: Boolean(rawPayload.buzzer_active),
 
+    // On-Device Edge AI (ESP32-S3 Core 0 + 8MB OPI PSRAM)
+    edge_moisture_slope_per_hr: parseFiniteNumber(
+      rawPayload.edge_moisture_slope_per_hr
+    ),
+    edge_hours_to_dryout: parseFiniteNumber(rawPayload.edge_hours_to_dryout),
+    edge_anomaly_status:
+      typeof rawPayload.edge_anomaly_status === "string" &&
+      rawPayload.edge_anomaly_status.trim().length > 0
+        ? rawPayload.edge_anomaly_status.trim().slice(0, 40)
+        : null,
+    edge_noise_rms_adc: parseFiniteNumber(rawPayload.edge_noise_rms_adc),
+    psram_used_kb: parseFiniteNumber(rawPayload.psram_used_kb),
+    psram_buffer_samples: parseFiniteNumber(rawPayload.psram_buffer_samples),
+
     // Status Koneksi Sensor & Penanda Mode Demo
     sensor_status: {
       ph:

@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "SmartSoil")(type "KiCad")(uri "${KIPRJMOD}/footprints/SmartSoil.pretty")(options "")(descr "Smart Soil IoT Custom Module Footprints"))
+)

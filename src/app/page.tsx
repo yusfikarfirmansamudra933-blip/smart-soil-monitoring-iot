@@ -128,7 +128,9 @@ export default function SmartSoilMonitoringApp() {
               deviceStatus={activeDeviceStatus}
               config={config}
               alerts={activeAlerts}
+              selectedRange={selectedRange}
               onSelectNav={setActiveNav}
+              onSaveConfig={(updated) => handleSaveConfig(updated)}
               onToggleDmsCalibrated={(cal) =>
                 handleSaveConfig({ dms_calibrated: cal })
               }
@@ -172,6 +174,7 @@ export default function SmartSoilMonitoringApp() {
               selectedRange={selectedRange}
               onSelectRange={setSelectedRange}
               config={config}
+              latest={activeLatest}
               onRefresh={fetchHardwareData}
             />
           )}

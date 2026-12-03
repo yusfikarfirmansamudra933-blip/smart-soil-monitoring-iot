@@ -1,0 +1,24 @@
+Reference,Component / Value,Footprint,Side,X_mm,Y_mm
+U1,ESP32-S3-N16R8,SmartSoil:ESP32_S3_DevKitC_1_N16R8,TOP,80.5,36.5
+U2,LM2596_5V_BUCK,SmartSoil:Module_LM2596_Buck,TOP,28.0,17.0
+U3,CN3791_MPPT_3S,SmartSoil:Module_CN3791_MPPT,TOP,28.0,39.5
+U4,INA226_SOLAR,SmartSoil:Module_INA226_CJMCU,TOP,15.5,61.0
+U5,INA226_BATT,SmartSoil:Module_INA226_CJMCU,TOP,39.0,61.0
+C1,470uF_25V,Capacitor_THT:CP_Radial_D8.0mm_P3.50mm,TOP,53.0,11.5
+C2,470uF_16V,Capacitor_THT:CP_Radial_D8.0mm_P3.50mm,TOP,61.5,11.5
+C3,100nF,Capacitor_THT:C_Rect_L7.0mm_W2.5mm_P5.00mm,TOP,52.0,22.5
+C4,100nF,Capacitor_THT:C_Rect_L7.0mm_W2.5mm_P5.00mm,TOP,59.5,22.5
+SW1,POWER_SW,Button_Switch_THT:SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm,TOP,56.5,33.5
+BZ1,ACTIVE_BUZZER,Buzzer_Beeper:Buzzer_12x9.5RM7.6,TOP,55.0,47.0
+R2,47R,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,TOP,53.0,59.5
+D1,SS34/1N5822_TOP,Diode_THT:D_DO-201AD_P12.70mm_Horizontal,TOP,6.5,77.0
+F1,FUSE_SOLAR_3A,SmartSoil:Fuseholder_BLX_A_5x20mm,TOP,37.5,77.5
+F2,FUSE_BATT_3A,SmartSoil:Fuseholder_BLX_A_5x20mm,TOP,66.5,77.5
+R1,4.7k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,TOP,82.5,79.0
+J_I2C,ADS1115_I2C,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,TOP,61.5,61.5
+J_SOLAR,SOLAR_IN,"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",TOP,9.5,89.5
+J_BATT,BATT_3S,"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",TOP,22.5,89.5
+J_CAM,USB_CAM,Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,TOP,35.0,89.5
+J_PH_DMS,PH_DMS_5P,Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical,TOP,49.5,89.5
+J_MOIST,MOIST_3P,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,TOP,67.0,89.5
+J_TEMP,DS18B20_3P,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,TOP,80.0,89.5

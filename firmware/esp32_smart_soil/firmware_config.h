@@ -25,7 +25,7 @@
 // ============================================================================
 // 1. IDENTITAS PERANGKAT, VERSI FIRMWARE, & CLOUD API ENDPOINT
 // ============================================================================
-constexpr const char* FIRMWARE_VERSION   = "v3.3.0-esp32s3-realtime";
+constexpr const char* FIRMWARE_VERSION   = "v3.4.0-esp32s3-edge-ai";
 constexpr const char* DEVICE_ID          = "SOIL-001";
 constexpr const char* API_KEY            = "sk_soil_001_esp32_4g_key_2026";
 constexpr const char* BASE_API_URL       = "https://smart-soil-monitoring-iot.vercel.app";

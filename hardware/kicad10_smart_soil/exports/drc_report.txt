@@ -1,0 +1,303 @@
+** Drc report for smart_soil_esp32s3.kicad_pcb **
+** Created on 2026-11-29T17:08:49 **
+** Report includes: Errors, Warnings **
+
+** Found 77 DRC violations **
+[courtyards_overlap]: Courtyards overlap
+    Rule: board setup constraints courtyard; error
+    @(111.5000 mm, 61.5000 mm): Footprint C2
+    @(130.5000 mm, 86.5000 mm): Footprint U1
+[pth_inside_courtyard]: PTH inside courtyard
+    Local override; error
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+    @(111.5000 mm, 61.5000 mm): Footprint C2
+[courtyards_overlap]: Courtyards overlap
+    Rule: board setup constraints courtyard; error
+    @(103.0000 mm, 109.5000 mm): Footprint R2
+    @(111.5000 mm, 111.5000 mm): Footprint J_I2C
+[pth_inside_courtyard]: PTH inside courtyard
+    Local override; error
+    @(113.1600 mm, 109.5000 mm): PTH pad 2 [BUZZER_POS] of R2
+    @(111.5000 mm, 111.5000 mm): Footprint J_I2C
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Capacitor_THT'
+    Local override; warning
+    @(103.0000 mm, 61.5000 mm): Footprint C1
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Capacitor_THT'
+    Local override; warning
+    @(111.5000 mm, 61.5000 mm): Footprint C2
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Capacitor_THT'
+    Local override; warning
+    @(102.0000 mm, 72.5000 mm): Footprint C3
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Capacitor_THT'
+    Local override; warning
+    @(109.5000 mm, 72.5000 mm): Footprint C4
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Button_Switch_THT'
+    Local override; warning
+    @(106.5000 mm, 83.5000 mm): Footprint SW1
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Buzzer_Beeper'
+    Local override; warning
+    @(105.0000 mm, 97.0000 mm): Footprint BZ1
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Resistor_THT'
+    Local override; warning
+    @(103.0000 mm, 109.5000 mm): Footprint R2
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Diode_THT'
+    Local override; warning
+    @(56.5000 mm, 127.0000 mm): Footprint D1
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Resistor_THT'
+    Local override; warning
+    @(132.5000 mm, 129.0000 mm): Footprint R1
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Connector_PinHeader_2.54mm'
+    Local override; warning
+    @(111.5000 mm, 111.5000 mm): Footprint J_I2C
+[lib_footprint_issues]: The current configuration does not include the footprint library 'TerminalBlock_Phoenix'
+    Local override; warning
+    @(59.5000 mm, 139.5000 mm): Footprint J_SOLAR
+[lib_footprint_issues]: The current configuration does not include the footprint library 'TerminalBlock_Phoenix'
+    Local override; warning
+    @(72.5000 mm, 139.5000 mm): Footprint J_BATT
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Connector_JST'
+    Local override; warning
+    @(85.0000 mm, 139.5000 mm): Footprint J_CAM
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Connector_JST'
+    Local override; warning
+    @(99.5000 mm, 139.5000 mm): Footprint J_PH_DMS
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Connector_JST'
+    Local override; warning
+    @(117.0000 mm, 139.5000 mm): Footprint J_MOIST
+[lib_footprint_issues]: The current configuration does not include the footprint library 'Connector_JST'
+    Local override; warning
+    @(130.0000 mm, 139.5000 mm): Footprint J_TEMP
+[lib_footprint_issues]: Footprint 'MountingHole_M3' not found in library 'SmartSoil'
+    Local override; warning
+    @(53.5000 mm, 53.5000 mm): Footprint H1
+[lib_footprint_issues]: Footprint 'MountingHole_M3' not found in library 'SmartSoil'
+    Local override; warning
+    @(146.5000 mm, 53.5000 mm): Footprint H2
+[lib_footprint_issues]: Footprint 'MountingHole_M3' not found in library 'SmartSoil'
+    Local override; warning
+    @(53.5000 mm, 141.5000 mm): Footprint H3
+[lib_footprint_issues]: Footprint 'MountingHole_M3' not found in library 'SmartSoil'
+    Local override; warning
+    @(146.5000 mm, 141.5000 mm): Footprint H4
+[text_height]: Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.7500 mm)
+    Rule: board setup constraints silk text height; warning
+    @(70.4000 mm, 95.1000 mm): Footprint text of U3 (VIN GND GND BAT)
+[text_height]: Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.7200 mm)
+    Rule: board setup constraints silk text height; warning
+    @(65.5000 mm, 106.2000 mm): Footprint text of U4 (V G D C A B - +)
+[text_height]: Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.7200 mm)
+    Rule: board setup constraints silk text height; warning
+    @(89.0000 mm, 106.2000 mm): Footprint text of U5 (V G D C A B - +)
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(115.4000 mm, 136.7500 mm): Segment of J_MOIST on F.Silkscreen
+    @(117.0000 mm, 136.3000 mm): Reference field of J_MOIST
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(117.0000 mm, 136.3000 mm): Reference field of J_MOIST
+    @(114.1500 mm, 136.7500 mm): Segment of J_MOIST on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(130.0000 mm, 136.3000 mm): Reference field of J_TEMP
+    @(128.4000 mm, 136.7500 mm): Segment of J_TEMP on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(104.7500 mm, 61.5000 mm): Circle of C1 on F.Silkscreen
+    @(103.0000 mm, 58.3000 mm): Reference field of C1
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(56.5000 mm, 123.8000 mm): Reference field of D1
+    @(63.0000 mm, 123.2000 mm): PCB text 'DIODA SURYA (ATAS)' on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(56.5000 mm, 123.8000 mm): Reference field of D1
+    @(56.5000 mm, 124.4000 mm): Footprint text of D1 (K)
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(83.4000 mm, 136.7500 mm): Segment of J_CAM on F.Silkscreen
+    @(85.0000 mm, 136.3000 mm): Reference field of J_CAM
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(97.9000 mm, 136.7500 mm): Segment of J_PH_DMS on F.Silkscreen
+    @(99.5000 mm, 136.3000 mm): Reference field of J_PH_DMS
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(99.5000 mm, 136.3000 mm): Reference field of J_PH_DMS
+    @(96.6500 mm, 136.7500 mm): Segment of J_PH_DMS on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(56.8400 mm, 144.2200 mm): Segment of J_SOLAR on F.Silkscreen
+    @(59.5000 mm, 136.3000 mm): Reference field of J_SOLAR
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(116.3000 mm, 53.5000 mm): Rectangle of U1 on F.Silkscreen
+    @(146.5000 mm, 53.5000 mm): Circle of H2 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(116.2900 mm, 58.7590 mm): Segment of C2 on F.Silkscreen
+    @(116.3000 mm, 53.5000 mm): Rectangle of U1 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(116.3000 mm, 53.5000 mm): Rectangle of U1 on F.Silkscreen
+    @(116.3300 mm, 58.8040 mm): Segment of C2 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(116.3700 mm, 58.8490 mm): Segment of C2 on F.Silkscreen
+    @(116.3000 mm, 53.5000 mm): Rectangle of U1 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(116.4100 mm, 58.8960 mm): Segment of C2 on F.Silkscreen
+    @(116.3000 mm, 53.5000 mm): Rectangle of U1 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(116.1700 mm, 58.6330 mm): Segment of C2 on F.Silkscreen
+    @(116.3000 mm, 53.5000 mm): Rectangle of U1 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(116.2100 mm, 58.6740 mm): Segment of C2 on F.Silkscreen
+    @(116.3000 mm, 53.5000 mm): Rectangle of U1 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(116.2500 mm, 58.7160 mm): Segment of C2 on F.Silkscreen
+    @(116.3000 mm, 53.5000 mm): Rectangle of U1 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(116.3000 mm, 53.5000 mm): Rectangle of U1 on F.Silkscreen
+    @(113.2500 mm, 61.5000 mm): Circle of C2 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(111.5000 mm, 58.3000 mm): Reference field of C2
+    @(113.2500 mm, 61.5000 mm): Circle of C2 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(104.9900 mm, 94.4600 mm): Footprint text of BZ1 (+)
+    @(105.0000 mm, 93.8000 mm): Reference field of BZ1
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(108.8000 mm, 97.0000 mm): Circle of BZ1 on F.Silkscreen
+    @(105.0000 mm, 93.8000 mm): Reference field of BZ1
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(111.5000 mm, 108.3000 mm): Reference field of J_I2C
+    @(104.8100 mm, 108.1300 mm): Rectangle of R2 on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(104.8100 mm, 108.1300 mm): Rectangle of R2 on F.Silkscreen
+    @(110.1200 mm, 111.5000 mm): Segment of J_I2C on F.Silkscreen
+[silk_overlap]: Silkscreen clearance
+    Rule: board setup constraints silk; warning
+    @(104.8100 mm, 108.1300 mm): Rectangle of R2 on F.Silkscreen
+    @(110.1200 mm, 110.1200 mm): Segment of J_I2C on F.Silkscreen
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.2500 mm, 60.5530 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.2500 mm, 60.5530 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.2900 mm, 60.7320 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.2900 mm, 60.7320 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.3300 mm, 60.9670 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.0900 mm, 60.0470 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.0900 mm, 60.0470 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.1300 mm, 60.1540 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.1300 mm, 60.1540 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.1700 mm, 60.2720 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.1700 mm, 60.2720 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.2100 mm, 60.4030 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.2100 mm, 60.4030 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(116.9300 mm, 59.6870 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(116.9300 mm, 59.6870 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(116.9700 mm, 59.7690 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(116.9700 mm, 59.7690 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.0100 mm, 59.8560 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.0100 mm, 59.8560 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.0500 mm, 59.9480 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(117.0500 mm, 59.9480 mm): Segment of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(113.2500 mm, 61.5000 mm): Circle of C2 on F.Silkscreen
+    @(117.8000 mm, 59.8300 mm): PTH pad 1 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(113.2500 mm, 61.5000 mm): Circle of C2 on F.Silkscreen
+    @(117.8000 mm, 62.3700 mm): PTH pad 2 [+3V3] of U1
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(104.8100 mm, 108.1300 mm): Rectangle of R2 on F.Silkscreen
+    @(111.5000 mm, 111.5000 mm): PTH pad 1 [+3V3] of J_I2C
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(111.5000 mm, 108.3000 mm): Reference field of J_I2C
+    @(113.1600 mm, 109.5000 mm): PTH pad 2 [BUZZER_POS] of R2
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** Ignored checks **
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - Footprint component type doesn't match footprint pads
+
+** End of Report **

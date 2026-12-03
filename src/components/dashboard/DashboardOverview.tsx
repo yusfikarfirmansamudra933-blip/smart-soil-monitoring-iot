@@ -29,8 +29,14 @@ import {
   SoilDeviceConfig,
   SoilDeviceStatus,
   SoilTelemetryRecord,
+  TimeRangeOption,
 } from "@/lib/types";
 import { SoilMonitoringCards } from "@/components/SoilMonitoringCards";
+import { exportTelemetryToPdf } from "@/components/history/historyExportUtils";
+import { CropCalendarHstCard } from "@/components/dashboard/CropCalendarHstCard";
+import { EdgeAiPredictorCard } from "@/components/dashboard/EdgeAiPredictorCard";
+import { SmartWeatherIrrigationCard } from "@/components/dashboard/SmartWeatherIrrigationCard";
+import { SoilHealthScoreCard } from "@/components/dashboard/SoilHealthScoreCard";
 
 // ─── Props Interface ────────────────────────────────────────────────────────
 
@@ -40,7 +46,9 @@ interface DashboardOverviewProps {
   deviceStatus: SoilDeviceStatus;
   config: SoilDeviceConfig;
   alerts: SoilAlertRecord[];
+  selectedRange?: TimeRangeOption;
   onSelectNav: (nav: NavSection) => void;
+  onSaveConfig: (updated: Partial<SoilDeviceConfig>) => Promise<void> | void;
   onToggleDmsCalibrated: (calibrated: boolean) => void;
 }
 
@@ -52,7 +60,9 @@ export function DashboardOverview({
   deviceStatus,
   config,
   alerts,
+  selectedRange = "24h",
   onSelectNav,
+  onSaveConfig,
   onToggleDmsCalibrated,
 }: DashboardOverviewProps) {
   // ─── Derived Energy & Modem Buzzer Metrics ────────────────────────────────
@@ -277,6 +287,45 @@ export function DashboardOverview({
         deviceStatus={deviceStatus}
         config={config}
         onToggleDmsCalibrated={onToggleDmsCalibrated}
+      />
+
+      {/* ─── ESP32-S3 On-Device Edge AI (Core 0 + 8MB OPI PSRAM) ──────────── */}
+      <EdgeAiPredictorCard
+        latest={latest}
+        history={history}
+        deviceStatus={deviceStatus}
+        config={config}
+      />
+
+      {/* ─── Soil Health Score (0-100) + Local Weather & Smart Irrigation ─── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <SoilHealthScoreCard
+          latest={latest}
+          deviceStatus={deviceStatus}
+          config={config}
+          onPrintReport={() =>
+            exportTelemetryToPdf([...history].reverse(), selectedRange, {
+              config,
+              deviceStatus,
+              latest,
+            })
+          }
+        />
+
+        <SmartWeatherIrrigationCard
+          latest={latest}
+          deviceStatus={deviceStatus}
+          config={config}
+          onSaveWeatherLocation={(loc) => onSaveConfig(loc)}
+        />
+      </div>
+
+      {/* ─── Crop Calendar (HST Counter) & Fertilizer Schedule Reminder ───── */}
+      <CropCalendarHstCard
+        config={config}
+        latest={latest}
+        deviceStatus={deviceStatus}
+        onSavePlantingDate={(planting_date) => onSaveConfig({ planting_date })}
       />
 
       {/* ─── Quick Summary Row: Energy + Recent Alerts ────────────────────── */}

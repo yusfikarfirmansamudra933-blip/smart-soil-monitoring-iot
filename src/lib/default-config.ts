@@ -13,6 +13,10 @@ export const DEFAULT_CONFIG: SoilDeviceConfig = {
   // Identitas & Profil Tanaman Aktif
   device_id: "SOIL-001",
   active_crop: "Umum",
+  planting_date: null,
+  weather_lat: -6.2088,
+  weather_lon: 106.8456,
+  weather_location_name: "Jakarta / Jabodetabek",
 
   // Siklus Akuisisi & Pengiriman Data
   read_interval_sec: 2,
