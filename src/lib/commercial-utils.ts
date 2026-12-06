@@ -9,6 +9,7 @@ import type { CustomerDeviceSummary, UserRole } from "@/lib/types";
 
 export const PRO_PLAN_PRICE_IDR = 75_000;
 export const PRO_TRIAL_DAYS = 90;
+export const DEFAULT_ADMIN_WHATSAPP = "087851347355";
 
 /**
  * Menormalkan nomor WhatsApp ke format internasional `62...` tanpa tanda baca.
@@ -28,7 +29,9 @@ export function normalizeWhatsappNumber(raw?: string | null): string {
  * Mengambil nomor WhatsApp Admin yang telah dinormalisasi dari env publik Next.js.
  */
 export function getConfiguredAdminWhatsapp(): string {
-  return normalizeWhatsappNumber(process.env.NEXT_PUBLIC_ADMIN_WHATSAPP);
+  return normalizeWhatsappNumber(
+    process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || DEFAULT_ADMIN_WHATSAPP
+  );
 }
 
 /**
