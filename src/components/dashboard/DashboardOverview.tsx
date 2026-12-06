@@ -32,6 +32,7 @@ import {
   TimeRangeOption,
 } from "@/lib/types";
 import { SoilMonitoringCards } from "@/components/SoilMonitoringCards";
+import { ProSubscriptionGate } from "@/components/commercial/ProSubscriptionGate";
 import { exportTelemetryToPdf } from "@/components/history/historyExportUtils";
 import { CropCalendarHstCard } from "@/components/dashboard/CropCalendarHstCard";
 import { EdgeAiPredictorCard } from "@/components/dashboard/EdgeAiPredictorCard";
@@ -47,6 +48,10 @@ interface DashboardOverviewProps {
   config: SoilDeviceConfig;
   alerts: SoilAlertRecord[];
   selectedRange?: TimeRangeOption;
+  isProActive?: boolean;
+  userEmail?: string | null;
+  proExpiresAt?: string | null;
+  accessToken?: string | null;
   onSelectNav: (nav: NavSection) => void;
   onSaveConfig: (updated: Partial<SoilDeviceConfig>) => Promise<void> | void;
   onToggleDmsCalibrated: (calibrated: boolean) => void;
@@ -61,6 +66,10 @@ export function DashboardOverview({
   config,
   alerts,
   selectedRange = "24h",
+  isProActive = true,
+  userEmail = null,
+  proExpiresAt = null,
+  accessToken = null,
   onSelectNav,
   onSaveConfig,
   onToggleDmsCalibrated,
@@ -290,12 +299,23 @@ export function DashboardOverview({
       />
 
       {/* ─── ESP32-S3 On-Device Edge AI (Core 0 + 8MB OPI PSRAM) ──────────── */}
-      <EdgeAiPredictorCard
-        latest={latest}
-        history={history}
-        deviceStatus={deviceStatus}
-        config={config}
-      />
+      <ProSubscriptionGate
+        isProActive={isProActive}
+        featureName="Kartu Edge AI PSRAM"
+        featureDescription="Analisis laju penguapan air tanah, prediksi waktu kekeringan, dan deteksi anomali kabel probe dari Core 0 + 8MB OPI PSRAM."
+        deviceId={deviceStatus.device_id}
+        userEmail={userEmail}
+        proExpiresAt={proExpiresAt}
+        variant="card"
+      >
+        <EdgeAiPredictorCard
+          latest={latest}
+          history={history}
+          deviceStatus={deviceStatus}
+          config={config}
+          accessToken={accessToken}
+        />
+      </ProSubscriptionGate>
 
       {/* ─── Soil Health Score (0-100) + Local Weather & Smart Irrigation ─── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -303,6 +323,8 @@ export function DashboardOverview({
           latest={latest}
           deviceStatus={deviceStatus}
           config={config}
+          isProActive={isProActive}
+          userEmail={userEmail}
           onPrintReport={() =>
             exportTelemetryToPdf([...history].reverse(), selectedRange, {
               config,
@@ -321,12 +343,22 @@ export function DashboardOverview({
       </div>
 
       {/* ─── Crop Calendar (HST Counter) & Fertilizer Schedule Reminder ───── */}
-      <CropCalendarHstCard
-        config={config}
-        latest={latest}
-        deviceStatus={deviceStatus}
-        onSavePlantingDate={(planting_date) => onSaveConfig({ planting_date })}
-      />
+      <ProSubscriptionGate
+        isProActive={isProActive}
+        featureName="Kalender Tanam HST & Jadwal Pupuk"
+        featureDescription="Pelacakan Hari Setelah Tanam (HST), fase pertumbuhan komoditas, dan pengingat pemupukan/dolomit otomatis."
+        deviceId={deviceStatus.device_id}
+        userEmail={userEmail}
+        proExpiresAt={proExpiresAt}
+        variant="card"
+      >
+        <CropCalendarHstCard
+          config={config}
+          latest={latest}
+          deviceStatus={deviceStatus}
+          onSavePlantingDate={(planting_date) => onSaveConfig({ planting_date })}
+        />
+      </ProSubscriptionGate>
 
       {/* ─── Quick Summary Row: Energy + Recent Alerts ────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

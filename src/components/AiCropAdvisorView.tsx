@@ -44,6 +44,7 @@ interface AiCropAdvisorProps {
   config: SoilDeviceConfig;
   latest: SoilTelemetryRecord | null;
   deviceStatus: SoilDeviceStatus;
+  accessToken?: string | null;
   onConfigUpdated: (newCfg: SoilDeviceConfig) => void;
 }
 
@@ -77,6 +78,7 @@ export function AiCropAdvisorView({
   config,
   latest,
   deviceStatus,
+  accessToken = null,
   onConfigUpdated,
 }: AiCropAdvisorProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -141,9 +143,16 @@ export function AiCropAdvisorView({
     setSending(true);
 
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
       const res = await fetch("/api/v1/ai/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           device_id: deviceStatus.device_id || config.device_id,
           message: displayContent,

@@ -1,8 +1,9 @@
 /**
  * @file device/config/route.ts
- * @description Endpoint `GET` dan `POST /api/v1/device/config` untuk membaca serta
- * memperbarui konfigurasi interval pembacaan, mode Driver Sensor Modular, kalibrasi
- * ADC DMS/pH, batas alarm tanah/baterai, dan ambang kuota/pulsa Modem 4G LTE.
+ * @description Endpoint `GET` dan `POST /api/v1/device/config`:
+ * - `GET` tetap terbuka bagi firmware ESP32-S3 melalui RPC `device_api_get_config_public`
+ *   (hanya mengembalikan konfigurasi dan identitas publik tanpa `api_key`/`claim_pin`).
+ * - `POST` wajib terautentikasi sebagai pemilik perangkat atau Owner Admin (`requireDeviceAccess`).
  */
 
 import { NextRequest } from "next/server";
@@ -15,6 +16,7 @@ import {
   jsonOk,
   resolveDeviceId,
 } from "@/lib/api-utils";
+import { requireDeviceAccess } from "@/lib/auth-server";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
 import { supabase } from "@/lib/supabase";
 
@@ -58,8 +60,7 @@ function buildValidatedConfigPayload(
     ...(typeof body.weather_location_name === "string"
       ? {
           weather_location_name:
-            body.weather_location_name.trim().slice(0, 80) ||
-            "Lokasi Kebun",
+            body.weather_location_name.trim().slice(0, 80) || "Lokasi Kebun",
         }
       : {}),
     read_interval_sec: clampNumber(
@@ -101,24 +102,27 @@ function buildValidatedConfigPayload(
   };
 }
 
-// ─── HTTP GET Handler ───────────────────────────────────────────────────────
+interface PublicConfigRpcResult {
+  config?: Record<string, unknown> | null;
+  device?: Record<string, unknown> | null;
+}
+
+// ─── HTTP GET Handler (ESP32-S3 Public Config Lookup) ────────────────────────
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const deviceId = resolveDeviceId(searchParams.get("device_id"));
 
-  const [{ data: config, error }, { data: device }] = await Promise.all([
-    supabase
-      .from("soil_device_configs")
-      .select("*")
-      .eq("device_id", deviceId)
-      .maybeSingle(),
-    supabase
-      .from("soil_devices")
-      .select("device_id, name, location, firmware_version")
-      .eq("device_id", deviceId)
-      .maybeSingle(),
-  ]);
+  if (!isValidDeviceId(deviceId)) {
+    return jsonError("Format device_id tidak valid.", 400);
+  }
+
+  const { data: rpcRaw, error } = await supabase.rpc(
+    "device_api_get_config_public",
+    {
+      p_device_id: deviceId,
+    }
+  );
 
   if (error) {
     return jsonError("Failed to load device config", 500, {
@@ -126,16 +130,18 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  const rpcData = (rpcRaw || {}) as PublicConfigRpcResult;
+
   return jsonOk({
-    config: config || { ...DEFAULT_CONFIG, device_id: deviceId },
-    device: device || {
+    config: rpcData.config || { ...DEFAULT_CONFIG, device_id: deviceId },
+    device: rpcData.device || {
       device_id: deviceId,
       ...DEFAULT_DEVICE_IDENTITY,
     },
   });
 }
 
-// ─── HTTP POST Handler ──────────────────────────────────────────────────────
+// ─── HTTP POST Handler (Authenticated Owner / Admin Only) ───────────────────
 
 export async function POST(req: NextRequest) {
   try {
@@ -146,26 +152,32 @@ export async function POST(req: NextRequest) {
       return jsonError("Format device_id tidak valid.", 400);
     }
 
+    const access = await requireDeviceAccess(req, deviceId);
+    if (!access.ok) return access.response;
+
     if (body.device_identity && typeof body.device_identity === "object") {
       const identity = body.device_identity as Record<string, unknown>;
-      await supabase.from("soil_devices").upsert({
-        device_id: deviceId,
-        name: String(identity.name || DEFAULT_DEVICE_IDENTITY.name).slice(
-          0,
-          80
-        ),
-        location: String(
-          identity.location || DEFAULT_DEVICE_IDENTITY.location
-        ).slice(0, 120),
-        firmware_version: String(
-          identity.firmware_version || DEFAULT_DEVICE_IDENTITY.firmware_version
-        ).slice(0, 40),
-      });
+      await access.userClient
+        .from("soil_devices")
+        .update({
+          name: String(identity.name || DEFAULT_DEVICE_IDENTITY.name).slice(
+            0,
+            80
+          ),
+          location: String(
+            identity.location || DEFAULT_DEVICE_IDENTITY.location
+          ).slice(0, 120),
+          firmware_version: String(
+            identity.firmware_version ||
+              DEFAULT_DEVICE_IDENTITY.firmware_version
+          ).slice(0, 40),
+        })
+        .eq("device_id", deviceId);
     }
 
     const configPayload = buildValidatedConfigPayload(deviceId, body);
 
-    const { data, error } = await supabase
+    const { data, error } = await access.userClient
       .from("soil_device_configs")
       .upsert(configPayload)
       .select()

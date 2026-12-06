@@ -13,6 +13,7 @@ import {
   FileText,
   Filter,
   History,
+  Lock,
   RefreshCw,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ import {
 } from "@/lib/types";
 import { HistoryChartsGrid } from "@/components/history/HistoryChartsGrid";
 import { HistoryRecordsTable } from "@/components/history/HistoryRecordsTable";
+import { ProSubscriptionGate } from "@/components/commercial/ProSubscriptionGate";
 import {
   exportTelemetryToCsv,
   exportTelemetryToPdf,
@@ -40,9 +42,13 @@ interface HistoryViewProps {
   config: SoilDeviceConfig;
   latest?: SoilTelemetryRecord | null;
   onRefresh: () => void;
+  isProActive?: boolean;
+  userEmail?: string | null;
+  proExpiresAt?: string | null;
 }
 
 const PAGE_SIZE = 10;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
@@ -53,11 +59,32 @@ export function HistoryAndChartsView({
   config,
   latest,
   onRefresh,
+  isProActive = true,
+  userEmail = null,
+  proExpiresAt = null,
 }: HistoryViewProps) {
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [activeMetric, setActiveMetric] = useState<MetricFilterKey>("all");
   const [page, setPage] = useState(1);
+  const [showPdfGate, setShowPdfGate] = useState(false);
+
+  const isExceeding24h = useMemo(() => {
+    if (selectedRange === "7d" || selectedRange === "30d") return true;
+    if (startDate) {
+      const startMs = Date.parse(startDate);
+      if (!Number.isNaN(startMs)) {
+        const endMs = endDate ? Date.parse(endDate) + 86399000 : Date.now();
+        if (
+          !Number.isNaN(endMs) &&
+          (endMs - startMs > ONE_DAY_MS || Date.now() - startMs > ONE_DAY_MS)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }, [selectedRange, startDate, endDate]);
 
   // ─── Filtered & Memoized Datasets ─────────────────────────────────────────
 
@@ -107,10 +134,18 @@ export function HistoryAndChartsView({
   // ─── Export Actions ───────────────────────────────────────────────────────
 
   const handleExportCSV = () => {
+    if (isProActive === false) {
+      setShowPdfGate((prev) => !prev);
+      return;
+    }
     exportTelemetryToCsv(reversedTable, selectedRange);
   };
 
   const handleExportPDF = () => {
+    if (isProActive === false) {
+      setShowPdfGate((prev) => !prev);
+      return;
+    }
     exportTelemetryToPdf(reversedTable, selectedRange, {
       config,
       latest: latest ?? reversedTable[0] ?? null,
@@ -170,18 +205,34 @@ export function HistoryAndChartsView({
             <button
               type="button"
               onClick={handleExportCSV}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition shadow-sm ${
+                isProActive === false
+                  ? "bg-amber-600 hover:bg-amber-500"
+                  : "bg-emerald-600 hover:bg-emerald-500"
+              }`}
             >
-              <FileSpreadsheet className="w-4 h-4" />
+              {isProActive === false ? (
+                <Lock className="w-4 h-4" />
+              ) : (
+                <FileSpreadsheet className="w-4 h-4" />
+              )}
               Export CSV
             </button>
 
             <button
               type="button"
               onClick={handleExportPDF}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white dark:bg-slate-700 dark:hover:bg-slate-600 transition shadow-sm"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition shadow-sm ${
+                isProActive === false
+                  ? "bg-amber-600 hover:bg-amber-500"
+                  : "bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600"
+              }`}
             >
-              <FileText className="w-4 h-4" />
+              {isProActive === false ? (
+                <Lock className="w-4 h-4" />
+              ) : (
+                <FileText className="w-4 h-4" />
+              )}
               Laporan Kesehatan PDF
             </button>
           </div>
@@ -247,24 +298,48 @@ export function HistoryAndChartsView({
         </div>
       </div>
 
-      {/* Interactive Charts Grid */}
-      <HistoryChartsGrid
-        chartData={chartData}
-        activeMetric={activeMetric}
-        selectedRange={selectedRange}
-        config={config}
-      />
+      {/* Pro Gate Panel for CSV & PDF Export */}
+      {isProActive === false && showPdfGate && (
+        <ProSubscriptionGate
+          isProActive={false}
+          featureName="Ekspor CSV & Cetak Laporan Kesehatan PDF"
+          featureDescription="Ekspor data telemetri ke spreadsheet CSV dan Laporan Kesehatan Lahan PDF siap cetak (statistik min/rata-rata/maks, evaluasi pH, dan log telemetri) tersedia pada Paket Pro."
+          deviceId={config.device_id}
+          userEmail={userEmail}
+          proExpiresAt={proExpiresAt}
+          variant="card"
+        >
+          <span />
+        </ProSubscriptionGate>
+      )}
 
-      {/* History Data Table */}
-      <HistoryRecordsTable
-        totalCount={reversedTable.length}
-        pagedRows={pagedRows}
-        page={page}
-        totalPages={totalPages}
-        config={config}
-        onPageChange={setPage}
-        onExportCsv={handleExportCSV}
-      />
+      {/* Interactive Charts Grid & History Data Table (Gated if > 24h on Basic Plan) */}
+      <ProSubscriptionGate
+        isProActive={isProActive !== false || !isExceeding24h}
+        featureName="Riwayat Grafik & Data > 24 Jam"
+        featureDescription="Riwayat telemetri 7 hari hingga 30 hari serta rentang tanggal lebih dari 24 jam tersedia pada Paket Pro. Data & grafik 1h / 6h / 24h tetap dapat diakses gratis."
+        deviceId={config.device_id}
+        userEmail={userEmail}
+        proExpiresAt={proExpiresAt}
+        variant="card"
+      >
+        <HistoryChartsGrid
+          chartData={chartData}
+          activeMetric={activeMetric}
+          selectedRange={selectedRange}
+          config={config}
+        />
+
+        <HistoryRecordsTable
+          totalCount={reversedTable.length}
+          pagedRows={pagedRows}
+          page={page}
+          totalPages={totalPages}
+          config={config}
+          onPageChange={setPage}
+          onExportCsv={handleExportCSV}
+        />
+      </ProSubscriptionGate>
     </div>
   );
 }

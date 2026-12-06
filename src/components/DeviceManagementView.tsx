@@ -19,6 +19,7 @@ import {
   PhInterfaceMode,
   SoilDeviceConfig,
   SoilDeviceStatus,
+  UserRole,
 } from "@/lib/types";
 import { HardwareDiagnosticsGrid } from "@/components/device/HardwareDiagnosticsGrid";
 import {
@@ -32,6 +33,8 @@ import { TelemetryTesterCard } from "@/components/device/TelemetryTesterCard";
 interface DeviceManagementProps {
   deviceStatus: SoilDeviceStatus;
   config: SoilDeviceConfig;
+  accessToken?: string | null;
+  userRole?: UserRole | null;
   onSaveConfig: (
     updatedConfig: Partial<SoilDeviceConfig>,
     identity?: { name: string; location: string; firmware_version: string }
@@ -44,6 +47,8 @@ interface DeviceManagementProps {
 export function DeviceManagementView({
   deviceStatus,
   config,
+  accessToken = null,
+  userRole = null,
   onSaveConfig,
   onTriggerRefresh,
 }: DeviceManagementProps) {
@@ -65,15 +70,36 @@ export function DeviceManagementView({
     setCfg({ ...config });
   }, [config]);
 
+  useEffect(() => {
+    setIdentity({
+      device_id: deviceStatus.device_id || "SOIL-001",
+      name: deviceStatus.name || "Smart Soil Station #1",
+      location: deviceStatus.location || "Blok A - Lahan Pertanian Utama",
+      firmware_version: deviceStatus.firmware_version || "v1.2.0-esp32-4g",
+    });
+  }, [
+    deviceStatus.device_id,
+    deviceStatus.name,
+    deviceStatus.location,
+    deviceStatus.firmware_version,
+  ]);
+
   // ─── Remote Command & Config Handlers ─────────────────────────────────────
 
   const handleRemoteCommand = async (command: RemoteDeviceCommand) => {
     setSendingRemoteCmd(command);
     setRemoteCmdStatus(null);
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
       const res = await fetch("/api/v1/device/command", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           device_id: deviceStatus.device_id || "SOIL-001",
           command,
@@ -144,10 +170,16 @@ export function DeviceManagementView({
       />
 
       {/* 3. Configuration Form & Live Telemetry Tester */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div
+        className={`grid grid-cols-1 ${
+          userRole === "owner_admin" ? "lg:grid-cols-3" : ""
+        } gap-6`}
+      >
         <form
           onSubmit={handleSave}
-          className="lg:col-span-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-5"
+          className={`${
+            userRole === "owner_admin" ? "lg:col-span-2" : ""
+          } rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-5`}
         >
           <div className="flex items-center gap-2">
             <Settings2 className="w-5 h-5 text-emerald-500" />
@@ -486,11 +518,14 @@ export function DeviceManagementView({
           )}
         </form>
 
-        {/* Live ESP32 HTTP REST API Telemetry Injector / Tester */}
-        <TelemetryTesterCard
-          apiKey={deviceStatus.api_key}
-          onTriggerRefresh={onTriggerRefresh}
-        />
+        {/* Live ESP32 HTTP REST API Telemetry Injector / Tester (Owner Admin Only) */}
+        {userRole === "owner_admin" && (
+          <TelemetryTesterCard
+            deviceId={deviceStatus.device_id}
+            apiKey={deviceStatus.api_key}
+            onTriggerRefresh={onTriggerRefresh}
+          />
+        )}
       </div>
     </div>
   );

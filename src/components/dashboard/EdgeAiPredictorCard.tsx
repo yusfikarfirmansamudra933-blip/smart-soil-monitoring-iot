@@ -34,6 +34,7 @@ interface EdgeAiPredictorCardProps {
   history: SoilTelemetryRecord[];
   deviceStatus: SoilDeviceStatus;
   config: SoilDeviceConfig;
+  accessToken?: string | null;
 }
 
 const TOTAL_OPI_PSRAM_KB = 8192;
@@ -100,6 +101,7 @@ export function EdgeAiPredictorCard({
   history,
   deviceStatus,
   config,
+  accessToken = null,
 }: EdgeAiPredictorCardProps) {
   const [otaSending, setOtaSending] = useState(false);
   const [otaMessage, setOtaMessage] = useState<string | null>(null);
@@ -208,7 +210,10 @@ export function EdgeAiPredictorCard({
     try {
       const res = await fetch("/api/v1/device/command", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({
           device_id: config.device_id,
           command: "ota_update",

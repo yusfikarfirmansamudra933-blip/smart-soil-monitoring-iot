@@ -6,10 +6,11 @@
  */
 
 import React from "react";
-import { Download, Sprout, X } from "lucide-react";
+import { Download, LogOut, Sprout, X } from "lucide-react";
 
-import { NavSection, SoilDeviceStatus } from "@/lib/types";
+import { NavSection, SoilDeviceStatus, UserRole } from "@/lib/types";
 import {
+  ADMIN_NAV_ITEM,
   MOBILE_BOTTOM_NAV_ITEMS,
   NAV_ITEMS,
 } from "@/components/layout/NavigationConfig";
@@ -21,6 +22,9 @@ interface AppSidebarProps {
   onSelectNav: (nav: NavSection) => void;
   deviceStatus: SoilDeviceStatus;
   unacknowledgedCount: number;
+  userRole?: UserRole | null;
+  userEmail?: string | null;
+  onSignOut?: () => void;
 }
 
 interface MobileSlideOverMenuProps {
@@ -30,6 +34,9 @@ interface MobileSlideOverMenuProps {
   onSelectNav: (nav: NavSection) => void;
   unacknowledgedCount: number;
   onInstallPwa: () => void;
+  userRole?: UserRole | null;
+  userEmail?: string | null;
+  onSignOut?: () => void;
 }
 
 interface MobileBottomNavProps {
@@ -44,7 +51,13 @@ export function AppSidebar({
   onSelectNav,
   deviceStatus,
   unacknowledgedCount,
+  userRole = null,
+  userEmail = null,
+  onSignOut,
 }: AppSidebarProps) {
+  const navItems =
+    userRole === "owner_admin" ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
+
   return (
     <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 glass-surface text-slate-800 dark:text-slate-100 border-r border-slate-200/70 dark:border-white/5 z-30 no-print">
       {/* Brand Header */}
@@ -67,7 +80,7 @@ export function AppSidebar({
         Menu
       </div>
       <nav className="flex-1 px-4 pb-4 space-y-1 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const active = activeNav === item.id;
           return (
@@ -90,13 +103,18 @@ export function AppSidebar({
                   {unacknowledgedCount}
                 </span>
               )}
+              {item.id === "admin" && (
+                <span className="px-1.5 py-0.5 text-[9px] rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-300 font-extrabold uppercase">
+                  Admin
+                </span>
+              )}
             </button>
           );
         })}
       </nav>
 
-      {/* Sidebar Hardware Summary Footer */}
-      <div className="p-4 m-3 rounded-xl bg-slate-100/70 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/5 space-y-2 text-[11px]">
+      {/* Sidebar Hardware Summary & Account Footer */}
+      <div className="p-4 m-3 rounded-xl bg-slate-100/70 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/5 space-y-2.5 text-[11px]">
         <div className="flex items-center justify-between">
           <span className="text-slate-500 dark:text-slate-400 uppercase">
             Status ESP32
@@ -135,6 +153,42 @@ export function AppSidebar({
             Supabase PG17
           </span>
         </div>
+
+        {(userEmail || userRole || onSignOut) && (
+          <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/10 space-y-2">
+            {(userEmail || userRole) && (
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="truncate text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                  title={userEmail || undefined}
+                >
+                  {userEmail || "Akun Terhubung"}
+                </span>
+                {userRole && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase shrink-0 ${
+                      userRole === "owner_admin"
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                        : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                    }`}
+                  >
+                    {userRole === "owner_admin" ? "Owner" : "Pelanggan"}
+                  </span>
+                )}
+              </div>
+            )}
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="w-full py-1.5 px-2.5 rounded-lg bg-slate-200/80 dark:bg-white/5 hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400 text-slate-700 dark:text-slate-300 font-bold text-[11px] flex items-center justify-center gap-1.5 transition"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Keluar
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </aside>
   );
@@ -149,8 +203,14 @@ export function MobileSlideOverMenu({
   onSelectNav,
   unacknowledgedCount,
   onInstallPwa,
+  userRole = null,
+  userEmail = null,
+  onSignOut,
 }: MobileSlideOverMenuProps) {
   if (!isOpen) return null;
+
+  const navItems =
+    userRole === "owner_admin" ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
 
   return (
     <div className="fixed inset-0 z-50 lg:hidden flex">
@@ -158,9 +218,9 @@ export function MobileSlideOverMenu({
         className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative w-72 max-w-full glass-surface-strong text-slate-800 dark:text-white h-full flex flex-col justify-between z-10 border-r border-slate-200/70 dark:border-white/5">
-        <div className="flex-1 p-5 flex flex-col justify-between">
-          <div className="space-y-5">
+      <div className="relative w-72 max-w-full glass-surface-strong text-slate-800 dark:text-white h-full flex flex-col justify-between z-10 border-r border-slate-200/70 dark:border-white/5 overflow-y-auto">
+        <div className="flex-1 p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-white/5 pb-4">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center">
@@ -178,7 +238,7 @@ export function MobileSlideOverMenu({
             </div>
 
             <div className="space-y-1">
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
@@ -203,20 +263,60 @@ export function MobileSlideOverMenu({
                         {unacknowledgedCount}
                       </span>
                     )}
+                    {item.id === "admin" && (
+                      <span className="px-1.5 py-0.5 text-[9px] rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-300 font-extrabold uppercase">
+                        Admin
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onInstallPwa}
-            className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2"
-          >
-            <Download className="w-4 h-4" />
-            Install Aplikasi Android (PWA)
-          </button>
+          <div className="space-y-2.5 pt-3 border-t border-slate-200/70 dark:border-white/10">
+            {(userEmail || userRole) && (
+              <div className="px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-white/5 flex items-center justify-between gap-2 text-[11px]">
+                <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                  {userEmail || "Akun Terhubung"}
+                </span>
+                {userRole && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase shrink-0 ${
+                      userRole === "owner_admin"
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                        : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                    }`}
+                  >
+                    {userRole === "owner_admin" ? "Owner" : "Pelanggan"}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onInstallPwa}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              Install Aplikasi Android (PWA)
+            </button>
+
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onSignOut();
+                }}
+                className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-rose-500/15 text-slate-700 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-200/70 dark:border-white/10 text-xs font-bold flex items-center justify-center gap-2 transition"
+              >
+                <LogOut className="w-4 h-4" />
+                Keluar
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

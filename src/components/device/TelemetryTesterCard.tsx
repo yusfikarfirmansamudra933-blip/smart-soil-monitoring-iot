@@ -5,12 +5,13 @@
  * Mengirim paket JSON nyata (is_demo: false) dengan X-API-Key ke PostgreSQL.
  */
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Key, Send } from "lucide-react";
 
 // ─── Props Interface ────────────────────────────────────────────────────────
 
 interface TelemetryTesterCardProps {
+  deviceId?: string;
   apiKey?: string;
   onTriggerRefresh: () => void;
 }
@@ -18,9 +19,11 @@ interface TelemetryTesterCardProps {
 // ─── Component ──────────────────────────────────────────────────────────────
 
 export function TelemetryTesterCard({
+  deviceId,
   apiKey,
   onTriggerRefresh,
 }: TelemetryTesterCardProps) {
+  const [apiKeyInput, setApiKeyInput] = useState(apiKey || "");
   const [testPayload, setTestPayload] = useState({
     soil_ph: "6.5",
     soil_moisture: "58.2",
@@ -36,12 +39,24 @@ export function TelemetryTesterCard({
   const [testResult, setTestResult] = useState<string | null>(null);
   const [sendingTest, setSendingTest] = useState(false);
 
+  useEffect(() => {
+    setApiKeyInput(apiKey || "");
+  }, [apiKey]);
+
   const handleSendTestTelemetry = async () => {
+    const trimmedApiKey = apiKeyInput.trim();
+    if (!trimmedApiKey) {
+      setTestResult(
+        "Validasi: Masukkan X-API-Key perangkat terlebih dahulu sebelum mengirim telemetri."
+      );
+      return;
+    }
+
     setSendingTest(true);
     setTestResult(null);
     try {
       const payload = {
-        device_id: "SOIL-001",
+        device_id: deviceId || "SOIL-001",
         timestamp: new Date().toISOString(),
         soil_ph:
           testPayload.ph_status === "not_connected"
@@ -80,7 +95,7 @@ export function TelemetryTesterCard({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-API-Key": apiKey || "sk_soil_001_esp32_4g_key_2026",
+          "X-API-Key": trimmedApiKey,
         },
         body: JSON.stringify(payload),
       });
@@ -115,14 +130,29 @@ export function TelemetryTesterCard({
         integrasi perangkat nyata dan evaluasi alarm.
       </p>
 
-      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs flex items-center justify-between">
-        <span className="flex items-center gap-1.5 font-semibold">
-          <Key className="w-3.5 h-3.5 text-emerald-500" />
-          X-API-Key:
-        </span>
-        <code className="text-[11px] text-emerald-600 dark:text-emerald-400">
-          sk_soil_001_esp32_4g_key_2026
-        </code>
+      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="telemetry-tester-api-key"
+            className="flex items-center gap-1.5 font-semibold"
+          >
+            <Key className="w-3.5 h-3.5 text-emerald-500" />
+            X-API-Key ({deviceId || "SOIL-001"}):
+          </label>
+        </div>
+        <input
+          id="telemetry-tester-api-key"
+          type="text"
+          value={apiKeyInput}
+          onChange={(e) => setApiKeyInput(e.target.value)}
+          placeholder="Tempel X-API-Key perangkat dari panel Owner Admin"
+          className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[11px] text-emerald-600 dark:text-emerald-400"
+        />
+        {!apiKeyInput.trim() && (
+          <p className="text-[11px] text-amber-600 dark:text-amber-400">
+            X-API-Key belum diisi. Silakan tempel API key perangkat untuk mengirim paket uji.
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 text-xs">

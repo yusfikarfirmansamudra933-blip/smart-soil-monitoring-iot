@@ -205,4 +205,49 @@ export type NavSection =
   | "alerts"
   | "device"
   | "settings"
-  | "about";
+  | "about"
+  | "admin";
+
+// ─── Commercial SaaS Multi-Tenant Auth & Subscription Types ────────────────
+
+/** Peran akun pengguna dalam platform Smart Soil Monitoring SaaS. */
+export type UserRole = "customer" | "owner_admin";
+
+/** Paket langganan aktif perangkat IoT. */
+export type SubscriptionPlan = "basic" | "pro";
+
+/** Profil pengguna yang tersimpan di tabel `public.soil_user_profiles`. */
+export interface SoilUserProfile {
+  user_id: string;
+  full_name: string;
+  phone_wa: string;
+  role: UserRole;
+  created_at?: string;
+}
+
+/** Ringkasan perangkat milik pelanggan beserta status langganan PRO. */
+export interface CustomerDeviceSummary {
+  device_id: string;
+  name: string;
+  location: string;
+  firmware_version: string;
+  esp32_status: "online" | "offline";
+  modem_status: "connected" | "disconnected" | "weak_signal";
+  last_seen: string | null;
+  is_stale: boolean;
+  subscription_plan: SubscriptionPlan;
+  pro_expires_at: string | null;
+  is_pro_active: boolean;
+  days_remaining: number;
+}
+
+/** Ringkasan lengkap perangkat & pemilik untuk konsol Owner Admin. */
+export interface AdminDeviceSummary extends CustomerDeviceSummary {
+  api_key: string;
+  claim_pin: string | null;
+  owner_user_id: string | null;
+  owner_email: string | null;
+  owner_full_name: string | null;
+  owner_phone_wa: string | null;
+  created_at: string;
+}

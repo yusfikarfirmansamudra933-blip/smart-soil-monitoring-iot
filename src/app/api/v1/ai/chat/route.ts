@@ -1,9 +1,7 @@
 /**
  * @file ai/chat/route.ts
  * @description Endpoint `POST /api/v1/ai/chat` untuk Asisten AI Agronomi & Dokter Daun.
- * Menggabungkan pembacaan sensor real-time ESP32-S3 (`is_demo: false`), analisis piksel
- * warna foto daun, LLM Vision cloud, dan fallback Mesin Pakar Agronomi Lokal, serta
- * memperbarui target ideal tanaman otomatis apabila petani memilih komoditas baru.
+ * Terproteksi oleh `requireDeviceAccess` dan khusus untuk perangkat Paket Pro (`isProActive`).
  */
 
 import { NextRequest } from "next/server";
@@ -26,15 +24,15 @@ import {
   LIVE_SENSOR_WINDOW_MS,
   resolveDeviceId,
 } from "@/lib/api-utils";
+import { requireDeviceAccess } from "@/lib/auth-server";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
-import { supabase } from "@/lib/supabase";
 import { SoilTelemetryRecord } from "@/lib/types";
 
 // ─── HTTP POST Handler ──────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const body = (await req.json()) as Record<string, unknown>;
     const rawMessage = String(body.message || "").trim();
     const imageBase64 =
       typeof body.image_base64 === "string" &&
@@ -52,32 +50,35 @@ export async function POST(req: NextRequest) {
     const deviceId = resolveDeviceId(body.device_id);
     const history = Array.isArray(body.history) ? body.history : [];
 
+    const access = await requireDeviceAccess(req, deviceId);
+    if (!access.ok) return access.response;
+
+    if (!access.isProActive) {
+      return jsonError("Pro Subscription Required", 403, {
+        message: "Asisten AI & Dokter Daun khusus Paket Pro.",
+      });
+    }
+
     if (!message) {
       return jsonError("Pesan atau foto daun tidak boleh kosong.", 400);
     }
 
-    // 1. Ambil konfigurasi, status perangkat, dan telemetri perangkat nyata terbaru
-    const [{ data: cfgRow }, { data: devRow }, { data: latestRow }] =
-      await Promise.all([
-        supabase
-          .from("soil_device_configs")
-          .select("*")
-          .eq("device_id", deviceId)
-          .maybeSingle(),
-        supabase
-          .from("soil_devices")
-          .select("*")
-          .eq("device_id", deviceId)
-          .maybeSingle(),
-        supabase
-          .from("soil_telemetry")
-          .select("*")
-          .eq("device_id", deviceId)
-          .eq("is_demo", false)
-          .order("ts", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
+    // 1. Ambil konfigurasi & telemetri perangkat nyata terbaru menggunakan userClient
+    const [{ data: cfgRow }, { data: latestRow }] = await Promise.all([
+      access.userClient
+        .from("soil_device_configs")
+        .select("*")
+        .eq("device_id", deviceId)
+        .maybeSingle(),
+      access.userClient
+        .from("soil_telemetry")
+        .select("*")
+        .eq("device_id", deviceId)
+        .eq("is_demo", false)
+        .order("ts", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
     const currentCfg = {
       ...DEFAULT_CONFIG,
@@ -85,8 +86,9 @@ export async function POST(req: NextRequest) {
       device_id: deviceId,
     };
 
+    const devRow = access.device;
     const isDeviceOnline =
-      devRow?.esp32_status === "online" &&
+      devRow.esp32_status === "online" &&
       !isTimestampStale(devRow.last_seen, LIVE_SENSOR_WINDOW_MS);
 
     const latest = (
@@ -145,7 +147,7 @@ export async function POST(req: NextRequest) {
         decision
       );
 
-      const { data: savedRow, error: saveErr } = await supabase
+      const { data: savedRow, error: saveErr } = await access.userClient
         .from("soil_device_configs")
         .upsert(updatedPayload)
         .select()

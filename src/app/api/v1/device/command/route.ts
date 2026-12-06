@@ -4,8 +4,10 @@
  * kendali jarak jauh ke node ESP32-S3 N16R8: kalibrasi pH netral otomatis,
  * sakelar mode hemat daya (80 MHz), tes bunyi Active Buzzer, reset meteran Wh,
  * reboot MCU, serta pembaruan firmware nirkabel (OTA).
+ * Terproteksi oleh `requireDeviceAccess`.
  */
 
+import { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import {
   getErrorMessage,
@@ -13,8 +15,8 @@ import {
   jsonOk,
   resolveDeviceId,
 } from "@/lib/api-utils";
+import { requireDeviceAccess } from "@/lib/auth-server";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
-import { supabase } from "@/lib/supabase";
 import { SoilDeviceConfig } from "@/lib/types";
 
 // ─── Allowed Remote Commands & Messages ─────────────────────────────────────
@@ -40,6 +42,7 @@ const ONE_SHOT_COMMAND_LABELS: Record<string, string> = {
 // ─── Command Sub-Handlers ───────────────────────────────────────────────────
 
 async function handleCalibratePhNeutral(
+  userClient: SupabaseClient,
   deviceId: string,
   baseCfg: SoilDeviceConfig,
   rawTargetPh: unknown
@@ -49,7 +52,7 @@ async function handleCalibratePhNeutral(
       ? rawTargetPh
       : 7.0;
 
-  const { data: latestRow } = await supabase
+  const { data: latestRow } = await userClient
     .from("soil_telemetry")
     .select("id, soil_ph, soil_ph_raw")
     .eq("device_id", deviceId)
@@ -75,7 +78,7 @@ async function handleCalibratePhNeutral(
 
   const newOffset = Number((targetPh - basePh).toFixed(2));
 
-  const { data: updated, error } = await supabase
+  const { data: updated, error } = await userClient
     .from("soil_device_configs")
     .upsert({
       ...baseCfg,
@@ -87,13 +90,6 @@ async function handleCalibratePhNeutral(
 
   if (error) {
     return jsonError(error.message, 500);
-  }
-
-  if (latestRow.id) {
-    await supabase
-      .from("soil_telemetry")
-      .update({ soil_ph: targetPh })
-      .eq("id", latestRow.id);
   }
 
   const zeroAdcNote =
@@ -111,6 +107,7 @@ async function handleCalibratePhNeutral(
 }
 
 async function handleTogglePowerSave(
+  userClient: SupabaseClient,
   baseCfg: SoilDeviceConfig,
   rawForcePowerSave: unknown
 ) {
@@ -119,7 +116,7 @@ async function handleTogglePowerSave(
       ? rawForcePowerSave
       : !Boolean(baseCfg.force_power_save);
 
-  const { data: updated, error } = await supabase
+  const { data: updated, error } = await userClient
     .from("soil_device_configs")
     .upsert({
       ...baseCfg,
@@ -147,13 +144,16 @@ async function handleTogglePowerSave(
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const body = (await req.json()) as Record<string, unknown>;
     const deviceId = resolveDeviceId(body.device_id);
     const command = String(body.command || "").trim();
     const customOtaUrl =
       typeof body.ota_url === "string" ? body.ota_url.trim() : "";
 
-    const { data: existing } = await supabase
+    const access = await requireDeviceAccess(req, deviceId);
+    if (!access.ok) return access.response;
+
+    const { data: existing } = await access.userClient
       .from("soil_device_configs")
       .select("*")
       .eq("device_id", deviceId)
@@ -167,12 +167,21 @@ export async function POST(req: NextRequest) {
 
     // 1. Kalibrasi titik netral pH tanah
     if (command === "calibrate_ph_neutral") {
-      return handleCalibratePhNeutral(deviceId, baseCfg, body.target_ph);
+      return handleCalibratePhNeutral(
+        access.userClient,
+        deviceId,
+        baseCfg,
+        body.target_ph
+      );
     }
 
     // 2. Sakelar mode hemat daya paksa (80 MHz vs 240 MHz)
     if (command === "toggle_power_save") {
-      return handleTogglePowerSave(baseCfg, body.force_power_save);
+      return handleTogglePowerSave(
+        access.userClient,
+        baseCfg,
+        body.force_power_save
+      );
     }
 
     // 3. Antrean perintah satu kali (one-shot command) untuk siklus telemetri berikutnya
@@ -190,7 +199,7 @@ export async function POST(req: NextRequest) {
       pendingValue = `ota_update:${customOtaUrl}`;
     }
 
-    const { data: updated, error } = await supabase
+    const { data: updated, error } = await access.userClient
       .from("soil_device_configs")
       .upsert({
         ...baseCfg,

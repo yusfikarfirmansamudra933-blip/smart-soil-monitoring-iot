@@ -3,13 +3,15 @@
 /**
  * Custom Hook: useSoilTelemetry
  * Mengelola state telemetri perangkat keras nyata (is_demo: false), status ESP32-S3,
- * langganan Supabase Realtime + fallback anti-freeze, konfigurasi perangkat, dan alarm.
+ * langganan Supabase Realtime + fallback anti-freeze per perangkat aktif,
+ * konfigurasi perangkat, dan alarm dengan autentikasi JWT multi-tenant.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { getAuthBrowserClient } from "@/lib/auth-client";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
-import { DEFAULT_DEVICE_ID, supabase } from "@/lib/supabase";
+import { DEFAULT_DEVICE_ID } from "@/lib/supabase";
 import {
   NavSection,
   SoilAlertRecord,
@@ -19,23 +21,25 @@ import {
   TimeRangeOption,
 } from "@/lib/types";
 
-// ─── Constants ──────────────────────────────────────────────────────────────
+// ─── Helpers ────────────────────────────────────────────────────────────────
 
-const INITIAL_DEVICE_STATUS: SoilDeviceStatus = {
-  device_id: DEFAULT_DEVICE_ID,
-  name: "Smart Soil Station #1",
-  location: "Blok A - Lahan Pertanian Utama",
-  firmware_version: "v3.2.0-esp32s3-ota",
-  esp32_status: "offline",
-  modem_status: "disconnected",
-  signal_rssi: null,
-  sensor_ph_status: "not_connected",
-  sensor_dms_status: "not_connected",
-  sensor_temp_status: "not_connected",
-  uptime_seconds: 0,
-  last_seen: null,
-  is_stale: true,
-};
+function createInitialDeviceStatus(deviceId: string): SoilDeviceStatus {
+  return {
+    device_id: deviceId,
+    name: `Smart Soil Station (${deviceId})`,
+    location: "Blok A - Lahan Pertanian Utama",
+    firmware_version: "v3.2.0-esp32s3-ota",
+    esp32_status: "offline",
+    modem_status: "disconnected",
+    signal_rssi: null,
+    sensor_ph_status: "not_connected",
+    sensor_dms_status: "not_connected",
+    sensor_temp_status: "not_connected",
+    uptime_seconds: 0,
+    last_seen: null,
+    is_stale: true,
+  };
+}
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -48,6 +52,8 @@ export interface DeviceIdentityInput {
 interface UseSoilTelemetryOptions {
   selectedRange: TimeRangeOption;
   activeNav: NavSection;
+  activeDeviceId?: string | null;
+  accessToken?: string | null;
 }
 
 // ─── Hook Implementation ────────────────────────────────────────────────────
@@ -55,42 +61,92 @@ interface UseSoilTelemetryOptions {
 export function useSoilTelemetry({
   selectedRange,
   activeNav,
+  activeDeviceId = DEFAULT_DEVICE_ID,
+  accessToken = null,
 }: UseSoilTelemetryOptions) {
-  const [config, setConfig] = useState<SoilDeviceConfig>(DEFAULT_CONFIG);
+  const targetDeviceId = activeDeviceId || "";
+
+  const [config, setConfig] = useState<SoilDeviceConfig>(() => ({
+    ...DEFAULT_CONFIG,
+    device_id: targetDeviceId || DEFAULT_DEVICE_ID,
+  }));
   const [liveLatest, setLiveLatest] = useState<SoilTelemetryRecord | null>(
     null
   );
   const [liveHistory, setLiveHistory] = useState<SoilTelemetryRecord[]>([]);
   const [liveDeviceStatus, setLiveDeviceStatus] = useState<SoilDeviceStatus>(
-    INITIAL_DEVICE_STATUS
+    () => createInitialDeviceStatus(targetDeviceId || DEFAULT_DEVICE_ID)
   );
   const [liveAlerts, setLiveAlerts] = useState<SoilAlertRecord[]>([]);
   const [loadingData, setLoadingData] = useState(false);
 
+  const activeDeviceRef = useRef<string>(targetDeviceId);
+  activeDeviceRef.current = targetDeviceId;
+
+  // Reset state immediately when activeDeviceId changes or auth is cleared
+  useEffect(() => {
+    setLiveLatest(null);
+    setLiveHistory([]);
+    setLiveAlerts([]);
+    setLiveDeviceStatus(
+      createInitialDeviceStatus(targetDeviceId || DEFAULT_DEVICE_ID)
+    );
+    setConfig({
+      ...DEFAULT_CONFIG,
+      device_id: targetDeviceId || DEFAULT_DEVICE_ID,
+    });
+    if (!accessToken || !targetDeviceId) {
+      setLoadingData(false);
+    }
+  }, [targetDeviceId, accessToken]);
+
   // ─── REST API & Supabase Initial / Manual Sync ────────────────────────────
 
   const fetchHardwareData = useCallback(async () => {
+    if (!accessToken || !targetDeviceId) {
+      setLoadingData(false);
+      return;
+    }
+
+    const requestDeviceId = targetDeviceId;
     setLoadingData(true);
+
     try {
+      const authHeaders = {
+        Authorization: `Bearer ${accessToken}`,
+      };
+      const authClient = getAuthBrowserClient();
       const historyLimit = activeNav === "history" ? 200 : 60;
+      const encodedId = encodeURIComponent(requestDeviceId);
+
       const [latestRes, historyRes, statusRes, configRes, alertsRes] =
         await Promise.all([
+          fetch(`/api/v1/telemetry/latest?device_id=${encodedId}&is_demo=false`, {
+            headers: authHeaders,
+          }),
           fetch(
-            `/api/v1/telemetry/latest?device_id=${DEFAULT_DEVICE_ID}&is_demo=false`
+            `/api/v1/telemetry/history?device_id=${encodedId}&range=${selectedRange}&limit=${historyLimit}&is_demo=false`,
+            { headers: authHeaders }
           ),
-          fetch(
-            `/api/v1/telemetry/history?device_id=${DEFAULT_DEVICE_ID}&range=${selectedRange}&limit=${historyLimit}&is_demo=false`
-          ),
-          fetch(`/api/v1/device/status?device_id=${DEFAULT_DEVICE_ID}`),
-          fetch(`/api/v1/device/config?device_id=${DEFAULT_DEVICE_ID}`),
-          supabase
+          fetch(`/api/v1/device/status?device_id=${encodedId}`, {
+            headers: authHeaders,
+          }),
+          fetch(`/api/v1/device/config?device_id=${encodedId}`, {
+            headers: authHeaders,
+          }),
+          authClient
             .from("soil_alerts")
             .select("*")
-            .eq("device_id", DEFAULT_DEVICE_ID)
+            .eq("device_id", requestDeviceId)
             .eq("is_demo", false)
             .order("ts", { ascending: false })
             .limit(20),
         ]);
+
+      // Ignore stale responses if the user switched devices while fetching
+      if (activeDeviceRef.current !== requestDeviceId) {
+        return;
+      }
 
       if (latestRes.ok) {
         const latestJson = await latestRes.json();
@@ -100,6 +156,8 @@ export function useSoilTelemetry({
       if (historyRes.ok) {
         const histJson = await historyRes.json();
         setLiveHistory(histJson.records || []);
+      } else if (historyRes.status === 403) {
+        setLiveHistory([]);
       }
 
       if (statusRes.ok) {
@@ -120,9 +178,11 @@ export function useSoilTelemetry({
     } catch {
       // Ditangani oleh banner status offline browser
     } finally {
-      setLoadingData(false);
+      if (activeDeviceRef.current === requestDeviceId) {
+        setLoadingData(false);
+      }
     }
-  }, [selectedRange, activeNav]);
+  }, [selectedRange, activeNav, targetDeviceId, accessToken]);
 
   useEffect(() => {
     fetchHardwareData();
@@ -131,20 +191,29 @@ export function useSoilTelemetry({
   // ─── Supabase Realtime Stream & Anti-Freeze Fallback ──────────────────────
 
   useEffect(() => {
-    let lastRealtimeMs = Date.now();
+    if (!accessToken || !targetDeviceId) {
+      return;
+    }
 
-    const channel = supabase
-      .channel("soil-realtime-stream")
+    const authClient = getAuthBrowserClient();
+    authClient.realtime.setAuth(accessToken);
+
+    let lastRealtimeMs = Date.now();
+    const channelName = `soil-realtime-${targetDeviceId}`;
+
+    const channel = authClient
+      .channel(channelName)
       .on(
         "postgres_changes",
         {
           event: "INSERT",
           schema: "public",
           table: "soil_telemetry",
+          filter: `device_id=eq.${targetDeviceId}`,
         },
         (payload) => {
           const newRow = payload.new as SoilTelemetryRecord;
-          if (!newRow.is_demo && newRow.device_id === DEFAULT_DEVICE_ID) {
+          if (!newRow.is_demo && newRow.device_id === targetDeviceId) {
             lastRealtimeMs = Date.now();
             setLiveLatest(newRow);
             setLiveHistory((prev) => [...prev.slice(-119), newRow]);
@@ -173,15 +242,91 @@ export function useSoilTelemetry({
           event: "UPDATE",
           schema: "public",
           table: "soil_devices",
+          filter: `device_id=eq.${targetDeviceId}`,
         },
         (payload) => {
           const d = payload.new as Partial<SoilDeviceStatus>;
-          if (d.device_id === DEFAULT_DEVICE_ID) {
+          if (d.device_id === targetDeviceId) {
             setLiveDeviceStatus((prev) => ({
               ...prev,
-              ...d,
+              ...(d.name !== undefined ? { name: d.name } : {}),
+              ...(d.location !== undefined ? { location: d.location } : {}),
+              ...(d.firmware_version !== undefined
+                ? { firmware_version: d.firmware_version }
+                : {}),
+              ...(d.esp32_status !== undefined
+                ? { esp32_status: d.esp32_status }
+                : {}),
+              ...(d.modem_status !== undefined
+                ? { modem_status: d.modem_status }
+                : {}),
+              ...(d.signal_rssi !== undefined
+                ? { signal_rssi: d.signal_rssi }
+                : {}),
+              ...(d.modem_quota_mb !== undefined
+                ? { modem_quota_mb: d.modem_quota_mb }
+                : {}),
+              ...(d.modem_credit_rp !== undefined
+                ? { modem_credit_rp: d.modem_credit_rp }
+                : {}),
+              ...(d.buzzer_active !== undefined
+                ? { buzzer_active: d.buzzer_active }
+                : {}),
+              ...(d.sensor_ph_status !== undefined
+                ? { sensor_ph_status: d.sensor_ph_status }
+                : {}),
+              ...(d.sensor_dms_status !== undefined
+                ? { sensor_dms_status: d.sensor_dms_status }
+                : {}),
+              ...(d.sensor_temp_status !== undefined
+                ? { sensor_temp_status: d.sensor_temp_status }
+                : {}),
+              ...(d.uptime_seconds !== undefined
+                ? { uptime_seconds: d.uptime_seconds }
+                : {}),
+              ...(d.last_seen !== undefined ? { last_seen: d.last_seen } : {}),
               is_stale: false,
             }));
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "soil_alerts",
+          filter: `device_id=eq.${targetDeviceId}`,
+        },
+        (payload) => {
+          const newAlert = payload.new as SoilAlertRecord;
+          if (!newAlert.is_demo && newAlert.device_id === targetDeviceId) {
+            setLiveAlerts((prev) => {
+              if (prev.some((item) => item.id === newAlert.id)) return prev;
+              return [newAlert, ...prev].slice(0, 20);
+            });
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "soil_alerts",
+          filter: `device_id=eq.${targetDeviceId}`,
+        },
+        (payload) => {
+          const updatedAlert = payload.new as SoilAlertRecord;
+          if (
+            !updatedAlert.is_demo &&
+            updatedAlert.device_id === targetDeviceId
+          ) {
+            setLiveAlerts((prev) =>
+              prev.map((item) =>
+                item.id === updatedAlert.id ? updatedAlert : item
+              )
+            );
           }
         }
       )
@@ -198,12 +343,20 @@ export function useSoilTelemetry({
       if (Date.now() - lastRealtimeMs < 4000) return;
 
       try {
+        const encodedId = encodeURIComponent(targetDeviceId);
         const res = await fetch(
-          `/api/v1/telemetry/latest?device_id=${DEFAULT_DEVICE_ID}&is_demo=false`,
-          { cache: "no-store" }
+          `/api/v1/telemetry/latest?device_id=${encodedId}&is_demo=false`,
+          {
+            cache: "no-store",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+          }
         );
         if (!res.ok) return;
         const json = await res.json();
+        if (activeDeviceRef.current !== targetDeviceId) return;
+
         const latestRow = json.telemetry as SoilTelemetryRecord | null;
         if (!latestRow) return;
 
@@ -236,9 +389,9 @@ export function useSoilTelemetry({
 
     return () => {
       clearInterval(fallbackTimer);
-      supabase.removeChannel(channel);
+      authClient.removeChannel(channel);
     };
-  }, []);
+  }, [targetDeviceId, accessToken]);
 
   // ─── Actions & Mutations ──────────────────────────────────────────────────
 
@@ -247,31 +400,38 @@ export function useSoilTelemetry({
       updated: Partial<SoilDeviceConfig>,
       identity?: DeviceIdentityInput
     ) => {
-      const merged = { ...config, ...updated };
+      if (!accessToken || !targetDeviceId) return;
+      const merged = { ...config, ...updated, device_id: targetDeviceId };
       setConfig(merged);
       await fetch("/api/v1/device/config", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
         body: JSON.stringify({
           ...merged,
-          device_id: DEFAULT_DEVICE_ID,
+          device_id: targetDeviceId,
           device_identity: identity,
         }),
       });
       await fetchHardwareData();
     },
-    [config, fetchHardwareData]
+    [config, fetchHardwareData, targetDeviceId, accessToken]
   );
 
   const handleAcknowledgeAlert = useCallback(
     async (id: number) => {
-      await supabase
+      if (!accessToken || !targetDeviceId) return;
+      const authClient = getAuthBrowserClient();
+      await authClient
         .from("soil_alerts")
         .update({ acknowledged: true })
-        .eq("id", id);
+        .eq("id", id)
+        .eq("device_id", targetDeviceId);
       await fetchHardwareData();
     },
-    [fetchHardwareData]
+    [fetchHardwareData, targetDeviceId, accessToken]
   );
 
   // ─── Derived Non-Stale Hardware Selectors ─────────────────────────────────

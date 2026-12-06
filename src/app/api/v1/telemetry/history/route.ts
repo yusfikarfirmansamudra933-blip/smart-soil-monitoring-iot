@@ -2,6 +2,7 @@
  * @file telemetry/history/route.ts
  * @description Endpoint `GET /api/v1/telemetry/history` untuk mengambil deret waktu
  * telemetri historis dalam urutan kronologis guna kebutuhan grafik Recharts & ekspor CSV.
+ * Terproteksi oleh `requireDeviceAccess` dan membatasi rentang > 24 jam khusus Paket Pro.
  */
 
 import { NextRequest } from "next/server";
@@ -11,16 +12,18 @@ import {
   jsonOk,
   resolveDeviceId,
 } from "@/lib/api-utils";
-import { supabase } from "@/lib/supabase";
+import { requireDeviceAccess } from "@/lib/auth-server";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 const RANGE_MS: Record<string, number> = {
   "1h": 60 * 60 * 1000,
   "6h": 6 * 60 * 60 * 1000,
-  "24h": 24 * 60 * 60 * 1000,
-  "7d": 7 * 24 * 60 * 60 * 1000,
-  "30d": 30 * 24 * 60 * 60 * 1000,
+  "24h": ONE_DAY_MS,
+  "7d": 7 * ONE_DAY_MS,
+  "30d": 30 * ONE_DAY_MS,
 };
 
 const TELEMETRY_HISTORY_COLUMNS =
@@ -35,10 +38,42 @@ export async function GET(req: NextRequest) {
   const isDemo = searchParams.get("is_demo") === "true";
   const startDate = searchParams.get("start");
   const endDate = searchParams.get("end");
-  const limit = clampNumber(Number(searchParams.get("limit") || 120) || 120, 1, 500);
+  const limit = clampNumber(
+    Number(searchParams.get("limit") || 120) || 120,
+    1,
+    500
+  );
+
+  const access = await requireDeviceAccess(req, deviceId);
+  if (!access.ok) return access.response;
+
+  const hasValidStart = Boolean(
+    startDate && !Number.isNaN(Date.parse(startDate))
+  );
+  const hasValidEnd = Boolean(endDate && !Number.isNaN(Date.parse(endDate)));
+
+  if (!access.isProActive) {
+    let exceeds24h = false;
+
+    if (hasValidStart && startDate) {
+      const startMs = Date.parse(startDate);
+      const endMs = hasValidEnd && endDate ? Date.parse(endDate) : Date.now();
+      if (endMs - startMs > ONE_DAY_MS || Date.now() - startMs > ONE_DAY_MS) {
+        exceeds24h = true;
+      }
+    } else if (range === "7d" || range === "30d") {
+      exceeds24h = true;
+    }
+
+    if (exceeds24h) {
+      return jsonError("Pro Subscription Required", 403, {
+        message: "Riwayat grafik > 24 jam khusus Paket Pro.",
+      });
+    }
+  }
 
   // Ambil data terbaru terlebih dahulu (descending), lalu balikkan agar grafik urut kronologis
-  let query = supabase
+  let query = access.userClient
     .from("soil_telemetry")
     .select(TELEMETRY_HISTORY_COLUMNS)
     .eq("device_id", deviceId)
@@ -46,7 +81,7 @@ export async function GET(req: NextRequest) {
     .order("ts", { ascending: false })
     .limit(limit);
 
-  if (startDate && !Number.isNaN(Date.parse(startDate))) {
+  if (hasValidStart && startDate) {
     query = query.gte("ts", new Date(startDate).toISOString());
   } else {
     const duration = RANGE_MS[range] || RANGE_MS["24h"];
@@ -54,7 +89,7 @@ export async function GET(req: NextRequest) {
     query = query.gte("ts", since);
   }
 
-  if (endDate && !Number.isNaN(Date.parse(endDate))) {
+  if (hasValidEnd && endDate) {
     query = query.lte("ts", new Date(endDate).toISOString());
   }
 

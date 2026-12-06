@@ -183,7 +183,7 @@ export function SettingsView({
                 mengirim data ke <code>POST /api/v1/telemetry</code>:
               </p>
               <code className="block p-2 rounded bg-slate-900 text-emerald-400 font-mono">
-                X-API-Key: sk_soil_001_esp32_4g_key_2026
+                X-API-Key: &lt;API_KEY_PERANGKAT_DARI_OWNER_ADMIN&gt;
               </code>
             </div>
 
@@ -311,7 +311,7 @@ export function AboutProjectView() {
             {`POST /api/v1/telemetry
 Headers:
   Content-Type: application/json
-  X-API-Key: sk_soil_001_esp32_4g_key_2026
+  X-API-Key: <API_KEY_PERANGKAT_DARI_OWNER_ADMIN>
 
 {
   "device_id": "SOIL-001",

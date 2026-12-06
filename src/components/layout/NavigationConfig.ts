@@ -10,6 +10,7 @@ import {
   Info,
   LayoutDashboard,
   Settings,
+  ShieldCheck,
   Sparkles,
   Sprout,
   Wrench,
@@ -39,6 +40,12 @@ export const NAV_ITEMS: NavItemConfig[] = [
   { id: "settings", label: "Settings", icon: Settings },
   { id: "about", label: "About Project", icon: Info },
 ];
+
+export const ADMIN_NAV_ITEM: NavItemConfig = {
+  id: "admin",
+  label: "Owner Admin",
+  icon: ShieldCheck,
+};
 
 export const MOBILE_BOTTOM_NAV_ITEMS: NavItemConfig[] = [
   NAV_ITEMS[0],
