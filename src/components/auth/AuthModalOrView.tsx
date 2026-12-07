@@ -311,7 +311,9 @@ export default function AuthModalOrView({
               htmlFor="auth-password"
               className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
             >
-              Kata Sandi
+              {activeTab === "login"
+                ? "Kata Sandi"
+                : "Buat Kata Sandi Akun Baru"}
             </label>
             <div className="relative">
               <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -324,7 +326,11 @@ export default function AuthModalOrView({
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
+                placeholder={
+                  activeTab === "login"
+                    ? "Masukkan kata sandi akun Anda"
+                    : "Buat sandi bebas (minimal 6 karakter)"
+                }
                 disabled={isLoading}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-emerald-500 dark:focus:bg-slate-800"
               />

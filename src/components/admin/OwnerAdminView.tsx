@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 
 import type { AdminDeviceSummary } from "@/lib/types";
+import { AdminWaAndLeadsSection } from "@/components/admin/AdminWaAndLeadsSection";
 
 // ─── Props & Local Types ─────────────────────────────────────────────────────
 
@@ -1391,6 +1392,9 @@ export function OwnerAdminView({
           </table>
         </div>
       </div>
+
+      {/* 3b. Pengaturan Notifikasi WhatsApp Pendaftar Baru & Tabel Leads */}
+      <AdminWaAndLeadsSection accessToken={accessToken} />
 
       {/* 4. Modal Preview & Cetak Kartu Aktivasi A6 + Snippet firmware_config.h */}
       {cardModalDevice && (
