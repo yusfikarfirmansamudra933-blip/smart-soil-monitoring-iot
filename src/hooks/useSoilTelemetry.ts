@@ -23,6 +23,18 @@ import {
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
+const CLIENT_MIN_STALE_MS = 30_000;
+
+function isClientTimestampStale(
+  isoTs: string | null | undefined,
+  maxAgeMs = CLIENT_MIN_STALE_MS
+): boolean {
+  if (!isoTs) return true;
+  const parsed = new Date(isoTs).getTime();
+  if (!Number.isFinite(parsed) || parsed <= 0) return true;
+  return Date.now() - parsed > maxAgeMs;
+}
+
 function createInitialDeviceStatus(deviceId: string): SoilDeviceStatus {
   return {
     device_id: deviceId,
@@ -150,7 +162,12 @@ export function useSoilTelemetry({
 
       if (latestRes.ok) {
         const latestJson = await latestRes.json();
-        setLiveLatest(latestJson.telemetry || null);
+        const row = latestJson.telemetry as SoilTelemetryRecord | null;
+        if (!latestJson.is_stale && row && !isClientTimestampStale(row.ts)) {
+          setLiveLatest(row);
+        } else {
+          setLiveLatest(null);
+        }
       }
 
       if (historyRes.ok) {
@@ -213,7 +230,11 @@ export function useSoilTelemetry({
         },
         (payload) => {
           const newRow = payload.new as SoilTelemetryRecord;
-          if (!newRow.is_demo && newRow.device_id === targetDeviceId) {
+          if (
+            !newRow.is_demo &&
+            newRow.device_id === targetDeviceId &&
+            !isClientTimestampStale(newRow.ts)
+          ) {
             lastRealtimeMs = Date.now();
             setLiveLatest(newRow);
             setLiveHistory((prev) => [...prev.slice(-119), newRow]);
@@ -247,46 +268,51 @@ export function useSoilTelemetry({
         (payload) => {
           const d = payload.new as Partial<SoilDeviceStatus>;
           if (d.device_id === targetDeviceId) {
-            setLiveDeviceStatus((prev) => ({
-              ...prev,
-              ...(d.name !== undefined ? { name: d.name } : {}),
-              ...(d.location !== undefined ? { location: d.location } : {}),
-              ...(d.firmware_version !== undefined
-                ? { firmware_version: d.firmware_version }
-                : {}),
-              ...(d.esp32_status !== undefined
-                ? { esp32_status: d.esp32_status }
-                : {}),
-              ...(d.modem_status !== undefined
-                ? { modem_status: d.modem_status }
-                : {}),
-              ...(d.signal_rssi !== undefined
-                ? { signal_rssi: d.signal_rssi }
-                : {}),
-              ...(d.modem_quota_mb !== undefined
-                ? { modem_quota_mb: d.modem_quota_mb }
-                : {}),
-              ...(d.modem_credit_rp !== undefined
-                ? { modem_credit_rp: d.modem_credit_rp }
-                : {}),
-              ...(d.buzzer_active !== undefined
-                ? { buzzer_active: d.buzzer_active }
-                : {}),
-              ...(d.sensor_ph_status !== undefined
-                ? { sensor_ph_status: d.sensor_ph_status }
-                : {}),
-              ...(d.sensor_dms_status !== undefined
-                ? { sensor_dms_status: d.sensor_dms_status }
-                : {}),
-              ...(d.sensor_temp_status !== undefined
-                ? { sensor_temp_status: d.sensor_temp_status }
-                : {}),
-              ...(d.uptime_seconds !== undefined
-                ? { uptime_seconds: d.uptime_seconds }
-                : {}),
-              ...(d.last_seen !== undefined ? { last_seen: d.last_seen } : {}),
-              is_stale: false,
-            }));
+            setLiveDeviceStatus((prev) => {
+              const nextLastSeen =
+                d.last_seen !== undefined ? d.last_seen : prev.last_seen;
+              const stale = isClientTimestampStale(nextLastSeen);
+              return {
+                ...prev,
+                ...(d.name !== undefined ? { name: d.name } : {}),
+                ...(d.location !== undefined ? { location: d.location } : {}),
+                ...(d.firmware_version !== undefined
+                  ? { firmware_version: d.firmware_version }
+                  : {}),
+                esp32_status: stale
+                  ? "offline"
+                  : (d.esp32_status ?? prev.esp32_status),
+                modem_status: stale
+                  ? "disconnected"
+                  : (d.modem_status ?? prev.modem_status),
+                ...(d.signal_rssi !== undefined
+                  ? { signal_rssi: stale ? null : d.signal_rssi }
+                  : {}),
+                ...(d.modem_quota_mb !== undefined
+                  ? { modem_quota_mb: d.modem_quota_mb }
+                  : {}),
+                ...(d.modem_credit_rp !== undefined
+                  ? { modem_credit_rp: d.modem_credit_rp }
+                  : {}),
+                ...(d.buzzer_active !== undefined
+                  ? { buzzer_active: stale ? false : d.buzzer_active }
+                  : {}),
+                ...(d.sensor_ph_status !== undefined
+                  ? { sensor_ph_status: d.sensor_ph_status }
+                  : {}),
+                ...(d.sensor_dms_status !== undefined
+                  ? { sensor_dms_status: d.sensor_dms_status }
+                  : {}),
+                ...(d.sensor_temp_status !== undefined
+                  ? { sensor_temp_status: d.sensor_temp_status }
+                  : {}),
+                ...(d.uptime_seconds !== undefined
+                  ? { uptime_seconds: d.uptime_seconds }
+                  : {}),
+                last_seen: nextLastSeen,
+                is_stale: stale,
+              };
+            });
           }
         }
       )
@@ -358,7 +384,31 @@ export function useSoilTelemetry({
         if (activeDeviceRef.current !== targetDeviceId) return;
 
         const latestRow = json.telemetry as SoilTelemetryRecord | null;
-        if (!latestRow) return;
+        const isStale =
+          Boolean(json.is_stale) ||
+          !latestRow ||
+          isClientTimestampStale(latestRow.ts);
+
+        if (isStale || !latestRow) {
+          setLiveLatest((prev) => (prev === null ? prev : null));
+          setLiveDeviceStatus((prev) => {
+            if (
+              prev.esp32_status === "offline" &&
+              prev.modem_status === "disconnected" &&
+              prev.is_stale === true
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              esp32_status: "offline",
+              modem_status: "disconnected",
+              buzzer_active: false,
+              is_stale: true,
+            };
+          });
+          return;
+        }
 
         setLiveLatest((prev) => {
           if (prev?.ts === latestRow.ts) return prev;
@@ -436,8 +486,12 @@ export function useSoilTelemetry({
 
   // ─── Derived Non-Stale Hardware Selectors ─────────────────────────────────
   // Cegah menampilkan data lama seolah-olah real-time ketika ESP32 sedang offline
-  const activeLatest =
-    liveDeviceStatus.esp32_status === "online" ? liveLatest : null;
+  const isCurrentlyFresh =
+    liveDeviceStatus.esp32_status === "online" &&
+    !liveDeviceStatus.is_stale &&
+    liveLatest !== null &&
+    !isClientTimestampStale(liveLatest.ts);
+  const activeLatest = isCurrentlyFresh ? liveLatest : null;
   const activeHistory = liveHistory;
   const activeDeviceStatus = liveDeviceStatus;
   const activeAlerts = liveAlerts;

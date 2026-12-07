@@ -15,11 +15,11 @@ import { DEFAULT_DEVICE_ID } from "./supabase";
 /** Pola karakter aman untuk `device_id` (alfanumerik, `-`, `_`, maks 32 karakter). */
 export const DEVICE_ID_REGEX = /^[A-Za-z0-9_-]{1,32}$/;
 
-/** Batas waktu (5 menit) sebelum telemetri/perangkat ditandai stale atau offline. */
-export const STALE_TELEMETRY_MS = 5 * 60 * 1000;
+/** Batas waktu (30 detik) sebelum telemetri/perangkat ditandai stale atau offline. */
+export const STALE_TELEMETRY_MS = 30 * 1000;
 
-/** Batas waktu (3 menit) untuk memastikan pembacaan sensor masih live bagi AI. */
-export const LIVE_SENSOR_WINDOW_MS = 3 * 60 * 1000;
+/** Batas waktu (45 detik) untuk memastikan pembacaan sensor masih live bagi AI. */
+export const LIVE_SENSOR_WINDOW_MS = 45 * 1000;
 
 /** Daftar kolom publik `soil_devices` (tanpa mengekspos `api_key` rahasia). */
 export const PUBLIC_DEVICE_STATUS_COLUMNS =

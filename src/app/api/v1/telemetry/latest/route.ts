@@ -40,33 +40,37 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // Tandai stale (> 5 menit) agar data lama tidak pernah ditampilkan seolah-olah real-time
-  const isStale = !telemetry || isTimestampStale(telemetry.ts);
-
+  // Tandai stale (> 30 detik) agar data lama tidak pernah ditampilkan seolah-olah real-time
   const d = access.device;
+  const isTelemetryStale = !telemetry || isTimestampStale(telemetry.ts);
+  const isDeviceStale = isTimestampStale(d.last_seen);
+  const isStale = isTelemetryStale || isDeviceStale;
+
   const safeDevice = {
     device_id: d.device_id,
     name: d.name,
     location: d.location,
     firmware_version: d.firmware_version,
-    esp32_status: d.esp32_status,
-    modem_status: d.modem_status,
-    signal_rssi: d.signal_rssi,
+    esp32_status: isStale ? "offline" : d.esp32_status,
+    modem_status: isStale ? "disconnected" : d.modem_status,
+    signal_rssi: isStale ? null : d.signal_rssi,
     modem_quota_mb: d.modem_quota_mb,
     modem_credit_rp: d.modem_credit_rp,
-    buzzer_active: d.buzzer_active,
-    sensor_ph_status: d.sensor_ph_status,
-    sensor_dms_status: d.sensor_dms_status,
-    sensor_temp_status: d.sensor_temp_status,
+    buzzer_active: isStale ? false : d.buzzer_active,
+    sensor_ph_status: isStale ? "offline" : d.sensor_ph_status,
+    sensor_dms_status: isStale ? "offline" : d.sensor_dms_status,
+    sensor_temp_status: isStale ? "offline" : d.sensor_temp_status,
     uptime_seconds: d.uptime_seconds,
     last_seen: d.last_seen,
+    is_stale: isStale,
   };
 
   return jsonOk({
     device_id: deviceId,
     is_demo: isDemo,
     is_stale: isStale,
-    telemetry: telemetry || null,
+    telemetry: isStale ? null : telemetry,
+    last_historical_ts: telemetry?.ts ?? d.last_seen ?? null,
     device: safeDevice,
     server_time: new Date().toISOString(),
   });
