@@ -325,10 +325,13 @@ export function exportTelemetryToPdf(
       </head>
       <body>
         <div class="header">
-          <div>
-            <h1 class="title">LAPORAN KESEHATAN LAHAN &amp; TELEMETRI IoT</h1>
-            <p class="subtitle">Sistem Smart Soil Monitoring Berbasis ESP32-S3 N16R8 • 2× INA226 • CN3791 MPPT • Sensor Tanah Modular</p>
-            <p class="subtitle" style="margin-top:2px;font-weight:700;color:#0369a1;">Karya Siswa SMK Teknik PAL Surabaya — Jurusan Teknik Otomasi Industri (Kelas XI TOI B)</p>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="/logo-smk-teknik-pal.png" alt="Logo SMK Teknik PAL Surabaya" style="width:52px;height:52px;object-fit:contain;flex-shrink:0;" />
+            <div>
+              <h1 class="title">LAPORAN KESEHATAN LAHAN &amp; TELEMETRI IoT</h1>
+              <p class="subtitle">Sistem Smart Soil Monitoring Berbasis ESP32-S3 N16R8 • 2× INA226 • CN3791 MPPT • Sensor Tanah Modular</p>
+              <p class="subtitle" style="margin-top:2px;font-weight:700;color:#0369a1;">Karya Siswa SMK Teknik PAL Surabaya — Jurusan Teknik Otomasi Industri (Kelas XI TOI B)</p>
+            </div>
           </div>
           <div class="meta-box">
             <div><span class="badge">DATA PERANGKAT NYATA</span></div>

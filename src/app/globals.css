@@ -136,7 +136,7 @@ main .rounded-2xl.border:not([class*="amber"]):not([class*="rose"]):not([class*=
   border-color: var(--glass-border-hover);
 }
 
-main .rounded-2xl .rounded-xl.border:not([class*="amber"]):not([class*="rose"]):not([class*="red-"]):not([class*="emerald"]) {
+main .rounded-2xl div.rounded-xl.border:not([class*="amber"]):not([class*="rose"]):not([class*="red-"]):not([class*="emerald"]) {
   background-color: var(--subcard-bg);
   border-width: 1.25px;
   border-color: var(--subcard-border);

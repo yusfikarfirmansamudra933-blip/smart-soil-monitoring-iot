@@ -6,12 +6,13 @@
 
 // ─── Cache Configuration ────────────────────────────────────────────────────
 
-const CACHE_NAME = "smart-soil-iot-v7";
+const CACHE_NAME = "smart-soil-iot-v8";
 const APP_SHELL = [
   "/",
   "/manifest.json",
   "/icon-192.svg",
   "/icon-512.svg",
+  "/logo-smk-teknik-pal.png",
 ];
 
 // ─── Lifecycle: Install ─────────────────────────────────────────────────────
