@@ -328,6 +328,7 @@ export function exportTelemetryToPdf(
           <div>
             <h1 class="title">LAPORAN KESEHATAN LAHAN &amp; TELEMETRI IoT</h1>
             <p class="subtitle">Sistem Smart Soil Monitoring Berbasis ESP32-S3 N16R8 • 2× INA226 • CN3791 MPPT • Sensor Tanah Modular</p>
+            <p class="subtitle" style="margin-top:2px;font-weight:700;color:#0369a1;">Karya Siswa SMK Teknik PAL Surabaya — Jurusan Teknik Otomasi Industri (Kelas XI TOI B)</p>
           </div>
           <div class="meta-box">
             <div><span class="badge">DATA PERANGKAT NYATA</span></div>
@@ -431,7 +432,7 @@ export function exportTelemetryToPdf(
         </table>
 
         <div class="footer">
-          <span>Smart Soil Monitoring IoT — Dokumen Laporan Otomatis</span>
+          <span>Smart Soil Monitoring IoT — Karya Siswa SMK Teknik PAL Surabaya (Jurusan TOI • Kelas XI TOI B)</span>
           <span>Firmware: ${escapeHtml(devStatus.firmware_version)} • Supabase Cloud PostgreSQL</span>
         </div>
 

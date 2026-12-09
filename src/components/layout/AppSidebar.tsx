@@ -14,6 +14,7 @@ import {
   MOBILE_BOTTOM_NAV_ITEMS,
   NAV_ITEMS,
 } from "@/components/layout/NavigationConfig";
+import { SmkTeknikPalBrand } from "@/components/common/SmkTeknikPalBrand";
 
 // ─── Props Interfaces ───────────────────────────────────────────────────────
 
@@ -73,6 +74,11 @@ export function AppSidebar({
             ESP32 • 4G LTE • Solar
           </p>
         </div>
+      </div>
+
+      {/* School & Class Identity Badge */}
+      <div className="px-4 pt-3">
+        <SmkTeknikPalBrand variant="sidebar" />
       </div>
 
       {/* Menu Section */}
@@ -236,6 +242,8 @@ export function MobileSlideOverMenu({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            <SmkTeknikPalBrand variant="sidebar" />
 
             <div className="space-y-1">
               {navItems.map((item) => {

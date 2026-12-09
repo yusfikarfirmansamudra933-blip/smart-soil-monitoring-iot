@@ -39,6 +39,7 @@ import {
   buildAdminWhatsappOrderMessage,
   buildAdminWhatsappOrderUrl,
 } from "@/lib/commercial-utils";
+import { SmkTeknikPalBrand } from "@/components/common/SmkTeknikPalBrand";
 
 interface LandingPageViewProps {
   onOpenAuth: (defaultMode?: "login" | "register") => void;
@@ -279,11 +280,14 @@ export function LandingPageView({
           <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             {/* Hero Copy */}
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-                <Wifi className="w-3.5 h-3.5" />
-                <span>
-                  IoT Agronomi Industrial • Tenaga Surya Mandiri • Koneksi 4G LTE
-                </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <SmkTeknikPalBrand variant="pill" />
+                <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                  <Wifi className="w-3.5 h-3.5" />
+                  <span>
+                    IoT Agronomi Industrial • Tenaga Surya Mandiri • Koneksi 4G LTE
+                  </span>
+                </div>
               </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.15]">
@@ -759,6 +763,11 @@ export function LandingPageView({
             </div>
           </section>
         )}
+
+        {/* ─── 5B. Identitas Karya Siswa SMK Teknik PAL Surabaya (XI TOI B) ─── */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12">
+          <SmkTeknikPalBrand variant="card" />
+        </section>
       </main>
 
       {/* ─── 6. Footer ────────────────────────────────────────────────────────── */}
@@ -774,6 +783,10 @@ export function LandingPageView({
             <p className="text-xs text-slate-500 dark:text-slate-400">
               © {new Date().getFullYear()} Smart Soil Station • ESP32-S3 N16R8 •
               2× INA226 • CN3791 MPPT • Modem 4G LTE + Active Buzzer.
+            </p>
+            <p className="text-xs font-semibold text-sky-700 dark:text-sky-400">
+              Dibuat oleh Siswa Jurusan TOI (Teknik Otomasi Industri) Kelas XI
+              TOI B — SMK Teknik PAL Surabaya.
             </p>
           </div>
 

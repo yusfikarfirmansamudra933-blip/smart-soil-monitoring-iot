@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { DEFAULT_MQTT_CONFIG, getMqttTopics } from "@/lib/mqtt-bridge";
+import { SmkTeknikPalBrand } from "@/components/common/SmkTeknikPalBrand";
 
 // ─── Props & Static Data ────────────────────────────────────────────────────
 
@@ -225,6 +226,9 @@ export function SettingsView({
 export function AboutProjectView() {
   return (
     <div className="space-y-6">
+      {/* Official School & Student Creator Card */}
+      <SmkTeknikPalBrand variant="card" />
+
       {/* Project Introduction */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
         <div className="flex items-center gap-3">
@@ -236,14 +240,19 @@ export function AboutProjectView() {
               Tentang Proyek — Smart Soil Monitoring IoT
             </h2>
             <p className="text-xs text-slate-500">
-              Sistem Pemantauan Kondisi Tanah Mandiri Berbasis ESP32, Jaringan
-              4G, dan Tenaga Surya
+              Karya Siswa Jurusan TOI (Teknik Otomasi Industri) Kelas XI TOI B —
+              SMK Teknik PAL Surabaya
             </p>
           </div>
         </div>
         <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-          <strong>Smart Soil Monitoring IoT</strong> dirancang dengan standar{" "}
-          <em>Industrial IoT</em> berbasis <strong>ESP32-S3 N16R8</strong>,{" "}
+          <strong>Smart Soil Monitoring IoT</strong> merupakan karya inovasi
+          siswa <strong>SMK Teknik PAL Surabaya</strong> dari{" "}
+          <strong>
+            Jurusan TOI (Teknik Otomasi Industri) — Kelas XI TOI B
+          </strong>{" "}
+          yang dirancang dengan standar <em>Industrial IoT</em> berbasis{" "}
+          <strong>ESP32-S3 N16R8</strong>,{" "}
           <strong>2× sensor arus DC INA226</strong> (untuk Panel Surya &amp;
           Baterai), <strong>CN3791 MPPT</strong>,{" "}
           <strong>Active Buzzer peringatan sisa pulsa Modem 4G</strong>,{" "}

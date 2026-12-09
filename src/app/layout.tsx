@@ -11,9 +11,10 @@ import "./globals.css";
 // ─── Metadata & PWA Manifest ────────────────────────────────────────────────
 
 export const metadata: Metadata = {
-  title: "Smart Soil Monitoring IoT | Industrial ESP32 & 4G Dashboard",
+  title:
+    "Smart Soil Monitoring IoT | Karya Siswa SMK Teknik PAL Surabaya (XI TOI B)",
   description:
-    "Sistem Pemantauan Tanah Berbasis Industrial IoT menggunakan ESP32, Sensor pH Tanah, Sensor DMS, DS18B20 Waterproof, Modem 4G, dan Tenaga Surya.",
+    "Sistem Pemantauan Tanah Berbasis Industrial IoT (ESP32-S3 N16R8, 2× INA226, CN3791 MPPT, Sensor pH Tanah, DS18B20 Waterproof, Modem 4G). Karya Inovasi Siswa Jurusan TOI (Teknik Otomasi Industri) Kelas XI TOI B — SMK Teknik PAL Surabaya.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

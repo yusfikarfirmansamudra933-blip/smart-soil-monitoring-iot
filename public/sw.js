@@ -6,7 +6,7 @@
 
 // ─── Cache Configuration ────────────────────────────────────────────────────
 
-const CACHE_NAME = "smart-soil-iot-v6";
+const CACHE_NAME = "smart-soil-iot-v7";
 const APP_SHELL = [
   "/",
   "/manifest.json",

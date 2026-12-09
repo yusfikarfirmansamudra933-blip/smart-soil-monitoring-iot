@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { signInWithEmail, signUpWithEmail } from "@/lib/auth-client";
+import { SmkTeknikPalBrand } from "@/components/common/SmkTeknikPalBrand";
 
 export interface AuthModalOrViewProps {
   /** Tampilkan sebagai modal overlay (`true`) atau halaman penuh (`false`). */
@@ -383,6 +384,9 @@ export default function AuthModalOrView({
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
           <span>Dilindungi Enkripsi Supabase Auth &amp; Isolasi Data Multi-Tenant</span>
         </div>
+
+        {/* School Creator Credit */}
+        <SmkTeknikPalBrand variant="auth" />
       </div>
     </div>
   );
