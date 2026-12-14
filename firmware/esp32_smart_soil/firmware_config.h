@@ -25,7 +25,7 @@
 // ============================================================================
 // 1. IDENTITAS PERANGKAT, VERSI FIRMWARE, & CLOUD API ENDPOINT
 // ============================================================================
-constexpr const char* FIRMWARE_VERSION   = "v3.4.0-esp32s3-edge-ai";
+constexpr const char* FIRMWARE_VERSION   = "v3.4.2-esp32s3-adc-50hz-fix";
 constexpr const char* DEVICE_ID          = "SOIL-001";
 constexpr const char* API_KEY            = "sk_soil_001_esp32_4g_key_2026";
 constexpr const char* BASE_API_URL       = "https://smart-soil-monitoring-iot.vercel.app";
@@ -101,6 +101,7 @@ constexpr uint32_t      TEMP_SAMPLE_TICKS         = 20U;   // Baca suhu tiap 20 
 
 constexpr unsigned long DEFAULT_SEND_INTERVAL_MS  = 2000UL;
 constexpr unsigned long FIRST_TELEMETRY_DELAY_MS  = 3500UL;
+constexpr unsigned long CONFIG_SYNC_MS            = 15000UL;
 constexpr unsigned long SMS_POLL_MS               = 120000UL;
 constexpr int           OFFLINE_SYNC_BATCH_SIZE   = 2;
 

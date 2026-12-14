@@ -77,9 +77,12 @@ export function computeCalibratedMoisture(
   normalized: SoilTelemetryRecord,
   config: SoilDeviceConfig
 ): number | null {
+  if (normalized.sensor_status.dms !== "online") {
+    return null;
+  }
   if (
-    normalized.soil_moisture === null &&
     normalized.soil_dms_raw !== null &&
+    normalized.soil_dms_raw !== undefined &&
     config.dms_calibrated
   ) {
     return convertDmsRawToPercent(normalized.soil_dms_raw, config);

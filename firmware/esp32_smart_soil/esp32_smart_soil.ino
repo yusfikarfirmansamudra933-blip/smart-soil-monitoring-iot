@@ -75,7 +75,9 @@ CapacitiveMoistureDriver capMoistureSensor(PIN_CAP_MOISTURE, DEFAULT_CAP_DRY_ADC
 // 3. FILTER SINYAL DIGITAL DI MEMORI 8MB OPI PSRAM
 // ============================================================================
 PsramSignalFilter psramPhFilter(64, 0.01f, 0.15f);
+PsramSignalFilter psramPhRawFilter(32, 1.5f, 18.0f);
 PsramSignalFilter psramMoistFilter(64, 0.02f, 0.25f);
+PsramSignalFilter psramMoistRawFilter(32, 2.0f, 20.0f);
 PsramSignalFilter psramTempFilter(16, 0.01f, 0.08f);
 PsramSignalFilter psramHwTempFilter(16, 0.02f, 0.15f);
 
@@ -120,6 +122,8 @@ bool          buzzerActive       = false;
 bool          firstTelemetrySent = false;
 unsigned long lastSendMs         = 0;
 unsigned long lastSmsPollMs      = 0;
+unsigned long lastConfigSyncMs   = 0;
+unsigned long lastBuzzerBeepMs   = 0;
 
 // ============================================================================
 // 5. FUNGSI PEMBANTU SENSOR, ACTIVE BUZZER, & PARSER KONFIGURASI
@@ -138,13 +142,17 @@ void onPortalCalibrationChanged(float phOff, int capDry, int capWet) {
 void updateActiveBuzzer(bool shouldRing) {
   buzzerActive = buzzerEnabled && shouldRing;
   if (buzzerActive) {
-    for (int i = 0; i < 3; i++) {
-      digitalWrite(PIN_ACTIVE_BUZZER, HIGH);
-      delay(180);
-      digitalWrite(PIN_ACTIVE_BUZZER, LOW);
-      delay(120);
+    if (lastBuzzerBeepMs == 0 || (millis() - lastBuzzerBeepMs >= 30000UL)) {
+      lastBuzzerBeepMs = millis();
+      for (int i = 0; i < 3; i++) {
+        digitalWrite(PIN_ACTIVE_BUZZER, HIGH);
+        delay(180);
+        digitalWrite(PIN_ACTIVE_BUZZER, LOW);
+        delay(120);
+      }
     }
   } else {
+    lastBuzzerBeepMs = 0;
     digitalWrite(PIN_ACTIVE_BUZZER, LOW);
   }
 }
@@ -152,6 +160,7 @@ void updateActiveBuzzer(bool shouldRing) {
 void ringBuzzerForced() {
   Serial.println("[REMOTE CMD] Membunyikan Active Buzzer 3x dari Dashboard Web...");
   for (int i = 0; i < 3; i++) {
+    feedHardwareWatchdog();
     digitalWrite(PIN_ACTIVE_BUZZER, HIGH);
     delay(200);
     digitalWrite(PIN_ACTIVE_BUZZER, LOW);
@@ -159,19 +168,36 @@ void ringBuzzerForced() {
   }
 }
 
-SoilTempReading readDs18b20() {
-  SoilTempReading res = { false, NAN, "not_connected" };
-  ds18b20.requestTemperatures();
-  float t = ds18b20.getTempCByIndex(0);
-
-  if (t == DEVICE_DISCONNECTED_C || t < -50.0f || t > 125.0f) {
-    return res;
+// Pembacaan DS18B20 non-blocking (bebas jeda 750ms di Core 0) + filter nilai reset 85.0C & glitch CRC
+SoilTempReading pollDs18b20Async(uint32_t tickCounter, const SoilTempReading& prevValid, uint8_t& failStreak) {
+  // Setiap 20 tick (2.0 detik): pada tick ke-0 minta konversi async, pada tick ke-10 (1.0 dtk kemudian) ambil hasil
+  uint32_t phase = tickCounter % TEMP_SAMPLE_TICKS;
+  if (phase == 0) {
+    ds18b20.requestTemperatures();
+    return prevValid;
+  }
+  if (phase != 10) {
+    return prevValid;
   }
 
-  res.connected    = true;
-  res.temperatureC = t;
-  res.status       = "online";
-  return res;
+  float t = ds18b20.getTempCByIndex(0);
+  bool isPowerOnDefault85 = (!prevValid.connected && fabsf(t - 85.0f) < 0.05f);
+
+  if (t == DEVICE_DISCONNECTED_C || t < -40.0f || t > 120.0f || isPowerOnDefault85) {
+    if (failStreak < 10) {
+      failStreak++;
+    }
+    // Tahan hingga 2 kali gangguan CRC sesaat sebelum melaporkan not_connected
+    if (prevValid.connected && failStreak <= 2 && !isnan(prevValid.temperatureC)) {
+      return prevValid;
+    }
+    SoilTempReading dis = { false, NAN, "not_connected" };
+    return dis;
+  }
+
+  failStreak = 0;
+  SoilTempReading ok = { true, t, "online" };
+  return ok;
 }
 
 float extractJsonNumber(const String& json, const char* key, float fallback) {
@@ -208,10 +234,11 @@ void sensorCore0Task(void* pvParameters) {
   (void)pvParameters;
   registerCurrentTaskWatchdog();
 
-  unsigned long   prevTickMs   = millis();
-  uint32_t        tickCounter  = 0;
-  SoilTempReading cachedTemp   = { false, NAN, "not_connected" };
-  float           cachedHwTemp = temperatureRead();
+  unsigned long   prevTickMs     = millis();
+  uint32_t        tickCounter    = 0;
+  uint8_t         tempFailStreak = 0;
+  SoilTempReading cachedTemp     = { false, NAN, "not_connected" };
+  float           cachedHwTemp   = temperatureRead();
 
   for (;;) {
     unsigned long nowMs = millis();
@@ -234,14 +261,18 @@ void sensorCore0Task(void* pvParameters) {
     }
 
     if (rawPh.connected && !isnan(rawPh.phValue)) {
-      rawPh.phValue = psramPhFilter.pushAndFilter(rawPh.phValue);
+      rawPh.rawValue = constrain((int)lroundf(psramPhRawFilter.pushAndFilter((float)rawPh.rawValue)), 0, 4095);
+      rawPh.phValue  = psramPhFilter.pushAndFilter(rawPh.phValue);
     } else {
+      psramPhRawFilter.reset();
       psramPhFilter.reset();
     }
 
     if (rawCap.connected && !isnan(rawCap.moisturePercent)) {
+      rawCap.rawValue        = constrain((int)lroundf(psramMoistRawFilter.pushAndFilter((float)rawCap.rawValue)), 0, 4095);
       rawCap.moisturePercent = psramMoistFilter.pushAndFilter(rawCap.moisturePercent);
     } else {
+      psramMoistRawFilter.reset();
       psramMoistFilter.reset();
     }
 
@@ -296,9 +327,9 @@ void sensorCore0Task(void* pvParameters) {
     // 5. Integrasi energi Wh & estimasi sisa jam nyala baterai
     coulombMeter.update(inaSolarOk, sV, sP, inaBatteryOk, bV, bI, bP, dtSec);
 
-    // 6. Pembacaan suhu tanah DS18B20 & suhu internal SoC tiap 2 detik
-    if (tickCounter % TEMP_SAMPLE_TICKS == 0) {
-      SoilTempReading tRead = readDs18b20();
+    // 6. Pembacaan suhu tanah DS18B20 non-blocking & suhu internal SoC
+    SoilTempReading tRead = pollDs18b20Async(tickCounter, cachedTemp, tempFailStreak);
+    if ((tickCounter % TEMP_SAMPLE_TICKS) == 10) {
       if (tRead.connected && !isnan(tRead.temperatureC)) {
         tRead.temperatureC = psramTempFilter.pushAndFilter(tRead.temperatureC);
       } else {
@@ -339,7 +370,11 @@ void sensorCore0Task(void* pvParameters) {
     }
 
     feedHardwareWatchdog();
-    vTaskDelay(pdMS_TO_TICKS(CORE0_SAMPLE_INTERVAL_MS));
+    unsigned long elapsedMs = millis() - nowMs;
+    uint32_t      sleepMs   = (elapsedMs < CORE0_SAMPLE_INTERVAL_MS)
+                                ? (uint32_t)(CORE0_SAMPLE_INTERVAL_MS - elapsedMs)
+                                : 10U;
+    vTaskDelay(pdMS_TO_TICKS(sleepMs));
   }
 }
 
@@ -366,12 +401,23 @@ void syncRemoteDeviceConfig() {
     float  sendSec = extractJsonNumber(body, "send_interval_sec", sendIntervalMs / 1000.0f);
     float  bLow    = extractJsonNumber(body, "battery_low_alarm", batteryLowAlarmV);
     float  mMin    = extractJsonNumber(body, "moisture_min_alarm", moistureMinAlarmPct);
+    float  rawDry  = extractJsonNumber(body, "dms_raw_dry", (float)capMoistureSensor.getRawDry());
+    float  rawWet  = extractJsonNumber(body, "dms_raw_wet", (float)capMoistureSensor.getRawWet());
 
     if (qMin > 0)                       modemQuotaMinMb     = qMin;
     if (cMin >= 0)                      modemCreditMinRp    = cMin;
     if (sendSec >= 1)                   sendIntervalMs      = (unsigned long)(sendSec * 1000.0f);
     if (bLow >= 9.0f && bLow <= 13.0f)  batteryLowAlarmV    = bLow;
     if (mMin >= 5.0f && mMin <= 95.0f)  moistureMinAlarmPct = mMin;
+
+    int dryInt = (int)lroundf(rawDry);
+    int wetInt = (int)lroundf(rawWet);
+    if (dryInt >= 200 && dryInt <= 4090 && wetInt >= 50 && wetInt <= 4000 && dryInt != wetInt) {
+      if (driverMutex && xSemaphoreTake(driverMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        capMoistureSensor.setCalibrationBounds(dryInt, wetInt);
+        xSemaphoreGive(driverMutex);
+      }
+    }
 
     if (body.indexOf("\"buzzer_enabled\":false") >= 0) {
       buzzerEnabled = false;
@@ -503,6 +549,7 @@ void setup() {
   Serial.begin(SERIAL_BAUD_RATE);
   setCpuFrequencyMhz(CPU_FREQ_REALTIME_MHZ);
   analogReadResolution(ADC_RESOLUTION_BITS);
+  analogSetAttenuation(ADC_11db);
 
   // Matikan LED RGB onboard ESP32-S3 DevKitC-1 (menghemat arus & mencegah silau)
   neopixelWrite(PIN_ONBOARD_RGB_MAIN, 0, 0, 0);
@@ -519,7 +566,9 @@ void setup() {
 
   // Alokasikan seluruh ring buffer filter sinyal ke 8MB OPI PSRAM
   psramPhFilter.begin();
+  psramPhRawFilter.begin();
   psramMoistFilter.begin();
+  psramMoistRawFilter.begin();
   psramTempFilter.begin();
   psramHwTempFilter.begin();
   psramSolarVFilter.begin();
@@ -565,6 +614,8 @@ void setup() {
 
   // Inisialisasi Sensor Tanah, Offline Logger LittleFS, & Coulomb Meter NVS
   ds18b20.begin();
+  ds18b20.setWaitForConversion(false);
+  ds18b20.requestTemperatures();
   phSensor.begin();
   capMoistureSensor.begin();
   offlineLogger.begin();
@@ -643,20 +694,28 @@ void loop() {
     }
   }
 
-  // Polling berkala SMS kuota/pulsa Modem 4G & sinkronisasi konfigurasi remote
+  // Sinkronisasi cepat konfigurasi & kalibrasi Cloud tiap 15 detik
+  if (WiFi.status() == WL_CONNECTED &&
+      (millis() - lastConfigSyncMs >= CONFIG_SYNC_MS || lastConfigSyncMs == 0)) {
+    lastConfigSyncMs = millis();
+    syncRemoteDeviceConfig();
+  }
+
+  // Polling berkala SMS kuota/pulsa Modem 4G
   if (WiFi.status() == WL_CONNECTED &&
       (millis() - lastSmsPollMs >= SMS_POLL_MS || lastSmsPollMs == 0)) {
     lastSmsPollMs = millis();
     modemReader.pollModemSms();
-    syncRemoteDeviceConfig();
   }
 
   // Pengiriman paket telemetri real-time ke Cloud / Offline Logger
   bool readyForFirstSend = (!firstTelemetrySent &&
                             WiFi.status() == WL_CONNECTED &&
                             millis() > FIRST_TELEMETRY_DELAY_MS);
+  bool periodicReady = (millis() > FIRST_TELEMETRY_DELAY_MS) &&
+                       (millis() - lastSendMs >= sendIntervalMs);
 
-  if (readyForFirstSend || (millis() - lastSendMs >= sendIntervalMs)) {
+  if (readyForFirstSend || periodicReady) {
     firstTelemetrySent = true;
     lastSendMs         = millis();
 
@@ -720,9 +779,6 @@ void loop() {
     if (WiFi.status() == WL_CONNECTED) {
       String endpoint = String(BASE_API_URL) + "/api/v1/telemetry";
 
-      offlineLogger.flushBatch(endpoint, API_KEY, OFFLINE_SYNC_BATCH_SIZE);
-      feedHardwareWatchdog();
-
       HTTPClient http;
       http.setTimeout(3500);
       http.begin(endpoint);
@@ -760,10 +816,15 @@ void loop() {
         } else if (resp.indexOf("\"buzzer_command\":true") >= 0 && !buzzerActive) {
           updateActiveBuzzer(true);
         }
+        http.end();
+
+        // Sinkronkan antrean offline SETELAH paket live selesai agar remote_command tidak pernah terlewat
+        feedHardwareWatchdog();
+        offlineLogger.flushBatch(endpoint, API_KEY, OFFLINE_SYNC_BATCH_SIZE);
       } else {
+        http.end();
         offlineLogger.enqueue(payload);
       }
-      http.end();
     } else {
       Serial.println("[MODEM 4G] Koneksi terputus! Menyimpan ke Offline Logger Flash...");
       offlineLogger.enqueue(payload);

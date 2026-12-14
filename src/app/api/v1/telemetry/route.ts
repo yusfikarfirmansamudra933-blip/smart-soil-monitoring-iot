@@ -197,7 +197,12 @@ export async function POST(req: NextRequest) {
       modemEval,
     });
 
-    const pendingCommand: string | null = config.pending_command || null;
+    const isOfflineSync =
+      req.headers.get("x-offline-sync") === "1" ||
+      body.is_offline_sync === true;
+    const pendingCommand: string | null = isOfflineSync
+      ? null
+      : config.pending_command || null;
 
     // 5. Commit telemetri, status device, alerts, dan clear one-shot command secara atomik via RPC
     const { data: commitRaw, error: commitError } = await supabase.rpc(

@@ -131,6 +131,7 @@ public:
 
       http.addHeader("Content-Type", "application/json");
       http.addHeader("X-API-Key", apiKey);
+      http.addHeader("X-Offline-Sync", "1");
       int code = http.POST(allLines[idx]);
       http.end();
 
