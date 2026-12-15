@@ -188,44 +188,20 @@ inline bool isAnalogPinFloatingPassiveCheck(uint8_t pin) {
 }
 
 /**
- * Uji impedansi tinggi khusus modul DMS Depoinovasi (impedansi output ~33k-47kOhm).
- * Pin benar-benar kosong/lepas hanya bila pull-down menarik < 80 mV DAN
- * pull-up internal (~45kOhm) mampu menarik hingga > 3150 mV (mendekati 3.3V).
- * Jika modul DMS terpasang (meski sedang mengeluarkan 0 mV di udara kering),
- * resistor output DMS menahan pull-up di kisaran ~1600 mV sehingga terbaca TERPASANG.
+ * Mengecek apakah sinyal pH + DMS mengalami osilasi dengung AC terbuka ekstrem (> 950 mVpp)
+ * atau korsleting penuh ke rail 3.3V (>= 3285 mV).
+ * PENTING: Jangan pernah menyuntikkan INPUT_PULLUP / INPUT_PULLDOWN pada GPIO 6
+ * karena modul DMS Depoinovasi memiliki impedansi seri tinggi (~33k-500kOhm saat
+ * probe di tanah kering/udara) sehingga injeksi pull-up akan memalsukan status lepas!
  */
-inline bool isDmsPinTrulyOpen(uint8_t pin) {
-  pinMode(pin, INPUT_PULLDOWN);
-  delay(2);
-  uint32_t lowMv = analogReadMilliVolts(pin);
-
-  pinMode(pin, INPUT_PULLUP);
-  delay(2);
-  uint32_t highMv = analogReadMilliVolts(pin);
-
-  pinMode(pin, INPUT);
-  analogSetPinAttenuation(pin, ADC_11db);
-  delay(12);  // Beri waktu kapasitor RC output DMS kembali tenang
-  return (lowMv < 80U && highMv > 3150U);
-}
-
-/**
- * Mengecek apakah sinyal pH + DMS menunjukkan pin benar-benar terbuka/tanpa modul:
- * PENTING: Pada modul DMS Depoinovasi, output 0 mV yang tenang (`peakToPeakMv < 350`)
- * saat probe berada di udara kering / tanah sangat kering adalah VALID (terpasang),
- * BUKAN kabel putus! Hanya gelombang dengung 50 Hz liar atau mentok 3.3V yang mencurigakan.
- */
-inline bool isPhDmsWaveSuspicious(const Adc50HzSampleResult& s) {
-  if (s.trimmedMeanMv >= 3250.0f) {
+inline bool isPhDmsExtremeFault(const Adc50HzSampleResult& s) {
+  if (s.trimmedMeanMv >= 3285.0f) {
     return true;
   }
-  if (s.nearZeroCount >= 4 && s.peakToPeakMv >= 480U) {
+  if (s.nearZeroCount >= 5 && s.peakToPeakMv >= 950U) {
     return true;
   }
-  if (s.nearRailCount >= 4 && s.peakToPeakMv >= 400U) {
-    return true;
-  }
-  if (s.peakToPeakMv >= 900U) {
+  if (s.peakToPeakMv >= 1200U) {
     return true;
   }
   return false;
@@ -240,9 +216,7 @@ private:
   uint8_t         _pinOrPort;
   int8_t          _dmsCtrlPin;
   float           _calOffset;
-  uint8_t         _invalidStreak = 0;
-  uint16_t        _idleCheckTick = 0;
-  bool            _pinOpenAtBoot = false;
+  uint8_t         _faultStreak   = 0;
   bool            _lastConnected = false;
   int             _lastRaw       = 0;
   float           _lastPh        = NAN;
@@ -265,9 +239,7 @@ public:
       if (_dmsCtrlPin >= 0) {
         pinMode((uint8_t)_dmsCtrlPin, OUTPUT);
         digitalWrite((uint8_t)_dmsCtrlPin, LOW);  // Aktifkan modul DMS (Active LOW)
-        delay(10);
       }
-      _pinOpenAtBoot = isDmsPinTrulyOpen(_pinOrPort);
     }
   }
 
@@ -296,40 +268,26 @@ public:
         digitalWrite((uint8_t)_dmsCtrlPin, LOW);
       }
 
+      // Akuisisi murni 20 sampel (20.0 ms = 1 siklus penuh 50 Hz) TANPA pull-up/pull-down
       Adc50HzSampleResult s = sampleCalibratedAdc50Hz(_pinOrPort);
-      _idleCheckTick++;
 
-      bool waveBad = isPhDmsWaveSuspicious(s);
-      // Re-verifikasi fisik hanya tiap ~5 detik apabila sebelumnya terdeteksi terbuka
-      // atau apabila output 0 mV terus-menerus, agar hot-plug tetap terdeteksi
-      if (waveBad || (_pinOpenAtBoot && _idleCheckTick >= 50U) ||
-          (s.trimmedMeanMv <= 15.0f && _idleCheckTick >= 50U)) {
-        _idleCheckTick = 0;
-        bool openNow = waveBad || isDmsPinTrulyOpen(_pinOrPort);
-        if (openNow) {
-          _pinOpenAtBoot = true;
-          if (_invalidStreak < 10) {
-            _invalidStreak++;
-          }
-          if (_lastConnected && _invalidStreak < 4 && !isnan(_lastPh)) {
-            res.connected = true;
-            res.rawValue  = _lastRaw;
-            res.phValue   = _lastPh;
-            res.status    = "online";
-            return res;
-          }
-          _lastConnected = false;
-          _lastPh        = NAN;
+      if (isPhDmsExtremeFault(s)) {
+        if (_faultStreak < 10) {
+          _faultStreak++;
+        }
+        if (_lastConnected && _faultStreak < 5 && !isnan(_lastPh)) {
+          res.connected = true;
+          res.rawValue  = _lastRaw;
+          res.phValue   = _lastPh;
+          res.status    = "online";
           return res;
         }
-        _pinOpenAtBoot = false;
-      }
-
-      if (_pinOpenAtBoot) {
+        _lastConnected = false;
+        _lastPh        = NAN;
         return res;
       }
 
-      _invalidStreak = 0;
+      _faultStreak   = 0;
       int   raw      = s.rawEquivalent;
       float adc10    = raw / 4.0f;
       float ph       = (-0.0233f * adc10) + 12.698f + _calOffset;
