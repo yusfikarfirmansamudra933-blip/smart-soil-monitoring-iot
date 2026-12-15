@@ -163,20 +163,28 @@ export function SoilMonitoringCards({
 
   const chartData = useMemo(
     () =>
-      history.slice(-20).map((item) => ({
-        time: new Date(item.ts).toLocaleTimeString("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        }),
-        ph: item.soil_ph,
-        moisture: config.dms_calibrated
-          ? item.soil_moisture
-          : item.soil_dms_raw,
-        dmsRaw: item.soil_dms_raw,
-        temperature: item.soil_temperature,
-      })),
+      [...history]
+        .sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime())
+        .slice(-20)
+        .map((item) => ({
+          time: new Date(item.ts).toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          }),
+          ph: item.soil_ph,
+          moisture: config.dms_calibrated
+            ? item.soil_moisture
+            : item.soil_dms_raw,
+          dmsRaw: item.soil_dms_raw,
+          temperature: item.soil_temperature,
+        })),
     [history, config.dms_calibrated]
+  );
+
+  const hasPhChartPoints = useMemo(
+    () => chartData.some((d) => d.ph !== null && d.ph !== undefined),
+    [chartData]
   );
 
   const recentRows = useMemo(
@@ -257,7 +265,7 @@ export function SoilMonitoringCards({
 
             {/* Mini Chart */}
             <div className="h-36 w-full pt-2">
-              {chartData.length > 0 && phValue !== null ? (
+              {chartData.length > 0 && (phValue !== null || hasPhChartPoints) ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData}>
                     <defs>
@@ -286,7 +294,7 @@ export function SoilMonitoringCards({
                       stroke="#62758f"
                     />
                     <YAxis
-                      domain={[4, 9]}
+                      domain={[3, 13]}
                       tick={{ fontSize: 10 }}
                       stroke="#62758f"
                       width={28}
@@ -299,6 +307,7 @@ export function SoilMonitoringCards({
                       stroke="#3383f5"
                       strokeWidth={2}
                       fill="url(#phGrad)"
+                      connectNulls={false}
                       isAnimationActive={false}
                     />
                   </AreaChart>

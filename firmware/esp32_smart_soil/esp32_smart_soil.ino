@@ -823,11 +823,15 @@ void loop() {
         offlineLogger.flushBatch(endpoint, API_KEY, OFFLINE_SYNC_BATCH_SIZE);
       } else {
         http.end();
-        offlineLogger.enqueue(payload);
+        if (isoTs.length() > 0) {
+          offlineLogger.enqueue(payload);
+        }
       }
     } else {
-      Serial.println("[MODEM 4G] Koneksi terputus! Menyimpan ke Offline Logger Flash...");
-      offlineLogger.enqueue(payload);
+      if (isoTs.length() > 0) {
+        Serial.println("[MODEM 4G] Koneksi terputus! Menyimpan ke Offline Logger Flash...");
+        offlineLogger.enqueue(payload);
+      }
     }
   }
 

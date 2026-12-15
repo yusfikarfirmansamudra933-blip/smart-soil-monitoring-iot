@@ -12,6 +12,7 @@ import {
   extractDeviceApiKey,
   getErrorMessage,
   isRateLimited,
+  isTimestampStale,
   isValidDeviceId,
   jsonError,
   jsonOk,
@@ -108,8 +109,31 @@ export async function POST(req: NextRequest) {
       ? { ...DEFAULT_CONFIG, ...ctx.config, device_id: deviceId }
       : { ...DEFAULT_CONFIG, device_id: deviceId };
 
+    const isOfflineSync =
+      req.headers.get("x-offline-sync") === "1" ||
+      body.is_offline_sync === true;
+    const hasExplicitValidTs =
+      typeof body.timestamp === "string" &&
+      body.timestamp.trim().length > 0 &&
+      !Number.isNaN(Date.parse(body.timestamp));
+
+    // Sesuai aturan kejujuran data real-time: buang rekaman antrean offline lama
+    // yang tidak memiliki stempel jam NTP asli agar tidak menimpa data live dengan jam NOW().
+    if (isOfflineSync && !hasExplicitValidTs) {
+      return jsonOk(
+        {
+          status: "ok",
+          message:
+            "Skipped untimestamped offline record to preserve real-time telemetry integrity",
+        },
+        200
+      );
+    }
+
     // 3. Normalisasi payload, kalibrasi sensor modular, energi & status buzzer
     const normalized = normalizeTelemetryPayload(body, deviceId);
+    const isHistoricalSync =
+      isOfflineSync && isTimestampStale(normalized.ts, 20_000);
     const finalPh = computeCalibratedPh(normalized, config);
     const finalMoisture = computeCalibratedMoisture(normalized, config);
     const chargingStatus = determineChargingStatus({
@@ -187,19 +211,18 @@ export async function POST(req: NextRequest) {
       ...firmwareUpdate,
     };
 
-    // 4. Evaluasi peringatan otomatis (`soil_alerts`)
-    const alertsToInsert = evaluateTelemetryAlerts({
-      deviceId,
-      normalized,
-      finalPh,
-      finalMoisture,
-      config,
-      modemEval,
-    });
+    // 4. Evaluasi peringatan otomatis (`soil_alerts`) hanya untuk paket live
+    const alertsToInsert = isHistoricalSync
+      ? []
+      : evaluateTelemetryAlerts({
+          deviceId,
+          normalized,
+          finalPh,
+          finalMoisture,
+          config,
+          modemEval,
+        });
 
-    const isOfflineSync =
-      req.headers.get("x-offline-sync") === "1" ||
-      body.is_offline_sync === true;
     const pendingCommand: string | null = isOfflineSync
       ? null
       : config.pending_command || null;
@@ -214,6 +237,7 @@ export async function POST(req: NextRequest) {
         p_device_update: deviceUpdatePayload,
         p_alerts: alertsToInsert,
         p_clear_pending_command: Boolean(pendingCommand),
+        p_skip_device_update: isHistoricalSync,
       }
     );
 

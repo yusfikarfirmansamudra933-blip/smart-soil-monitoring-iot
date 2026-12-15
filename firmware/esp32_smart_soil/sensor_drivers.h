@@ -187,6 +187,50 @@ inline bool isAnalogPinFloatingPassiveCheck(uint8_t pin) {
   return (lowMv < 120U && highMv > 3050U);
 }
 
+/**
+ * Uji impedansi tinggi khusus modul DMS Depoinovasi (impedansi output ~33k-47kOhm).
+ * Pin benar-benar kosong/lepas hanya bila pull-down menarik < 80 mV DAN
+ * pull-up internal (~45kOhm) mampu menarik hingga > 3150 mV (mendekati 3.3V).
+ * Jika modul DMS terpasang (meski sedang mengeluarkan 0 mV di udara kering),
+ * resistor output DMS menahan pull-up di kisaran ~1600 mV sehingga terbaca TERPASANG.
+ */
+inline bool isDmsPinTrulyOpen(uint8_t pin) {
+  pinMode(pin, INPUT_PULLDOWN);
+  delay(2);
+  uint32_t lowMv = analogReadMilliVolts(pin);
+
+  pinMode(pin, INPUT_PULLUP);
+  delay(2);
+  uint32_t highMv = analogReadMilliVolts(pin);
+
+  pinMode(pin, INPUT);
+  analogSetPinAttenuation(pin, ADC_11db);
+  delay(12);  // Beri waktu kapasitor RC output DMS kembali tenang
+  return (lowMv < 80U && highMv > 3150U);
+}
+
+/**
+ * Mengecek apakah sinyal pH + DMS menunjukkan pin benar-benar terbuka/tanpa modul:
+ * PENTING: Pada modul DMS Depoinovasi, output 0 mV yang tenang (`peakToPeakMv < 350`)
+ * saat probe berada di udara kering / tanah sangat kering adalah VALID (terpasang),
+ * BUKAN kabel putus! Hanya gelombang dengung 50 Hz liar atau mentok 3.3V yang mencurigakan.
+ */
+inline bool isPhDmsWaveSuspicious(const Adc50HzSampleResult& s) {
+  if (s.trimmedMeanMv >= 3250.0f) {
+    return true;
+  }
+  if (s.nearZeroCount >= 4 && s.peakToPeakMv >= 480U) {
+    return true;
+  }
+  if (s.nearRailCount >= 4 && s.peakToPeakMv >= 400U) {
+    return true;
+  }
+  if (s.peakToPeakMv >= 900U) {
+    return true;
+  }
+  return false;
+}
+
 // ============================================================================
 // 4. DRIVER MODULAR SENSOR PH TANAH (ANALOG ADC + KONTROL DMS)
 // ============================================================================
@@ -197,6 +241,8 @@ private:
   int8_t          _dmsCtrlPin;
   float           _calOffset;
   uint8_t         _invalidStreak = 0;
+  uint16_t        _idleCheckTick = 0;
+  bool            _pinOpenAtBoot = false;
   bool            _lastConnected = false;
   int             _lastRaw       = 0;
   float           _lastPh        = NAN;
@@ -219,7 +265,9 @@ public:
       if (_dmsCtrlPin >= 0) {
         pinMode((uint8_t)_dmsCtrlPin, OUTPUT);
         digitalWrite((uint8_t)_dmsCtrlPin, LOW);  // Aktifkan modul DMS (Active LOW)
+        delay(10);
       }
+      _pinOpenAtBoot = isDmsPinTrulyOpen(_pinOrPort);
     }
   }
 
@@ -249,22 +297,35 @@ public:
       }
 
       Adc50HzSampleResult s = sampleCalibratedAdc50Hz(_pinOrPort);
+      _idleCheckTick++;
 
-      if (isAdcWaveFloatingOrUnpowered(s)) {
-        if (_invalidStreak < 10) {
-          _invalidStreak++;
-        }
-        // Tahan hingga 2 sampel transien singkat bila sebelumnya stabil online,
-        // lalu laporkan not_connected secara jujur pada sampel gagal ke-3.
-        if (_lastConnected && _invalidStreak < 3 && !isnan(_lastPh)) {
-          res.connected = true;
-          res.rawValue  = _lastRaw;
-          res.phValue   = _lastPh;
-          res.status    = "online";
+      bool waveBad = isPhDmsWaveSuspicious(s);
+      // Re-verifikasi fisik hanya tiap ~5 detik apabila sebelumnya terdeteksi terbuka
+      // atau apabila output 0 mV terus-menerus, agar hot-plug tetap terdeteksi
+      if (waveBad || (_pinOpenAtBoot && _idleCheckTick >= 50U) ||
+          (s.trimmedMeanMv <= 15.0f && _idleCheckTick >= 50U)) {
+        _idleCheckTick = 0;
+        bool openNow = waveBad || isDmsPinTrulyOpen(_pinOrPort);
+        if (openNow) {
+          _pinOpenAtBoot = true;
+          if (_invalidStreak < 10) {
+            _invalidStreak++;
+          }
+          if (_lastConnected && _invalidStreak < 4 && !isnan(_lastPh)) {
+            res.connected = true;
+            res.rawValue  = _lastRaw;
+            res.phValue   = _lastPh;
+            res.status    = "online";
+            return res;
+          }
+          _lastConnected = false;
+          _lastPh        = NAN;
           return res;
         }
-        _lastConnected = false;
-        _lastPh        = NAN;
+        _pinOpenAtBoot = false;
+      }
+
+      if (_pinOpenAtBoot) {
         return res;
       }
 
