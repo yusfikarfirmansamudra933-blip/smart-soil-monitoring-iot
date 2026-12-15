@@ -187,39 +187,25 @@ inline bool isAnalogPinFloatingPassiveCheck(uint8_t pin) {
   return (lowMv < 120U && highMv > 3050U);
 }
 
+// ============================================================================
+// 4. DRIVER MODULAR SENSOR PH TANAH (ANALOG ADC + KONTROL DMS DEPOINOVASI)
+// ============================================================================
 /**
- * Mengecek apakah sinyal pH + DMS mengalami osilasi dengung AC terbuka ekstrem (> 950 mVpp)
- * atau korsleting penuh ke rail 3.3V (>= 3285 mV).
- * PENTING: Jangan pernah menyuntikkan INPUT_PULLUP / INPUT_PULLDOWN pada GPIO 6
- * karena modul DMS Depoinovasi memiliki impedansi seri tinggi (~33k-500kOhm saat
- * probe di tanah kering/udara) sehingga injeksi pull-up akan memalsukan status lepas!
+ * Modul DMS Depoinovasi membangkitkan sinyal eksitasi/chopper berdenyut (0V <-> ~1.5V)
+ * untuk mencegah elektrolisis pada cincin logam probe pH tanah.
+ * Oleh karena itu:
+ * 1. JANGAN menolak sinyal berdasarkan `peakToPeakMv` / `nearZeroCount` (karena
+ *    denyut chopper DMS memang menyentuh 0V di setiap siklus).
+ * 2. Ambil rata-rata aritmatika murni 64 sampel merata sepanjang 20.0 ms
+ *    (64 x 312 us = 1 periode penuh 50 Hz sekaligus mengintegrasikan siklus
+ *    chopper DMS menjadi nilai DC rata-rata yang sangat stabil).
  */
-inline bool isPhDmsExtremeFault(const Adc50HzSampleResult& s) {
-  if (s.trimmedMeanMv >= 3285.0f) {
-    return true;
-  }
-  if (s.nearZeroCount >= 5 && s.peakToPeakMv >= 950U) {
-    return true;
-  }
-  if (s.peakToPeakMv >= 1200U) {
-    return true;
-  }
-  return false;
-}
-
-// ============================================================================
-// 4. DRIVER MODULAR SENSOR PH TANAH (ANALOG ADC + KONTROL DMS)
-// ============================================================================
 class ModularSoilPhDriver {
 private:
   PhInterfaceMode _mode;
   uint8_t         _pinOrPort;
   int8_t          _dmsCtrlPin;
   float           _calOffset;
-  uint8_t         _faultStreak   = 0;
-  bool            _lastConnected = false;
-  int             _lastRaw       = 0;
-  float           _lastPh        = NAN;
 
 public:
   ModularSoilPhDriver(
@@ -268,39 +254,28 @@ public:
         digitalWrite((uint8_t)_dmsCtrlPin, LOW);
       }
 
-      // Akuisisi murni 20 sampel (20.0 ms = 1 siklus penuh 50 Hz) TANPA pull-up/pull-down
-      Adc50HzSampleResult s = sampleCalibratedAdc50Hz(_pinOrPort);
+      // Dummy read untuk menstabilkan multiplexer ADC1 setelah pembacaan pin lain
+      (void)analogRead(_pinOrPort);
+      delayMicroseconds(60);
 
-      if (isPhDmsExtremeFault(s)) {
-        if (_faultStreak < 10) {
-          _faultStreak++;
+      // Integrasi rata-rata aritmatika 64 sampel sepanjang 20.0 ms (64 x 312 us)
+      constexpr int N_PH = 64;
+      uint32_t sumRaw = 0;
+      for (int i = 0; i < N_PH; i++) {
+        sumRaw += (uint32_t)analogRead(_pinOrPort);
+        if (i + 1 < N_PH) {
+          delayMicroseconds(312);
         }
-        if (_lastConnected && _faultStreak < 5 && !isnan(_lastPh)) {
-          res.connected = true;
-          res.rawValue  = _lastRaw;
-          res.phValue   = _lastPh;
-          res.status    = "online";
-          return res;
-        }
-        _lastConnected = false;
-        _lastPh        = NAN;
-        return res;
       }
 
-      _faultStreak   = 0;
-      int   raw      = s.rawEquivalent;
-      float adc10    = raw / 4.0f;
-      float ph       = (-0.0233f * adc10) + 12.698f + _calOffset;
-      float clamped  = constrain(ph, 0.0f, 14.0f);
+      int   raw     = constrain((int)((sumRaw + (N_PH / 2)) / N_PH), 0, 4095);
+      float adc10   = raw / 4.0f;
+      float ph      = (-0.0233f * adc10) + 12.698f + _calOffset;
 
-      _lastConnected = true;
-      _lastRaw       = raw;
-      _lastPh        = clamped;
-
-      res.connected  = true;
-      res.rawValue   = raw;
-      res.phValue    = clamped;
-      res.status     = "online";
+      res.connected = true;
+      res.rawValue  = raw;
+      res.phValue   = constrain(ph, 0.0f, 14.0f);
+      res.status    = "online";
       return res;
     }
 
