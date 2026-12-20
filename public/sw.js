@@ -6,7 +6,7 @@
 
 // ─── Cache Configuration ────────────────────────────────────────────────────
 
-const CACHE_NAME = "smart-soil-iot-v8";
+const CACHE_NAME = "smart-soil-iot-v10";
 const APP_SHELL = [
   "/",
   "/manifest.json",
@@ -18,9 +18,7 @@ const APP_SHELL = [
 // ─── Lifecycle: Install ─────────────────────────────────────────────────────
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
   self.skipWaiting();
 });
 
@@ -31,7 +29,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key.startsWith("smart-soil-iot-") && key !== CACHE_NAME) {
             return caches.delete(key);
           }
           return undefined;
@@ -57,8 +55,7 @@ self.addEventListener("fetch", (event) => {
             JSON.stringify({
               error: "network_offline",
               offline: true,
-              message:
-                "Perangkat Anda sedang offline. Data real-time tidak tersedia.",
+              message: "Perangkat Anda sedang offline. Data real-time tidak tersedia.",
             }),
             {
               status: 503,
@@ -70,17 +67,36 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (event.request.method !== "GET") return;
+  if (
+    event.request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    event.request.headers.has("Authorization") ||
+    url.search ||
+    !(APP_SHELL.includes(url.pathname) || url.pathname.startsWith("/_next/static/"))
+  )
+    return;
 
   event.respondWith(
     fetch(event.request)
-      .then((response) => {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, clone);
-        });
+      .then(async (response) => {
+        if (
+          response.ok &&
+          !response.redirected &&
+          !/private|no-store/i.test(response.headers.get("Cache-Control") || "")
+        ) {
+          try {
+            await (await caches.open(CACHE_NAME)).put(event.request, response.clone());
+          } catch {
+            /* Cache penuh tidak boleh menggagalkan request. */
+          }
+        }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() =>
+        caches
+          .open(CACHE_NAME)
+          .then((cache) => cache.match(event.request))
+          .then((hit) => hit || Response.error())
+      )
   );
 });

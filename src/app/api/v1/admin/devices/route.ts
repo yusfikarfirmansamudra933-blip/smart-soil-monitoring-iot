@@ -2,7 +2,6 @@
  * @file admin/devices/route.ts
  * @description Endpoint `GET` dan `POST /api/v1/admin/devices` khusus Owner Admin
  * untuk melihat seluruh unit terdaftar (termasuk API Key & Claim PIN), membuat
- * unit baru, memperpanjang langganan Pro, atau mereset kepemilikan perangkat.
  */
 
 import crypto from "crypto";
@@ -14,10 +13,7 @@ import {
   jsonError,
   jsonOk,
 } from "@/lib/api-utils";
-import {
-  computeSubscriptionStatus,
-  requireOwnerAdmin,
-} from "@/lib/auth-server";
+import { requireOwnerAdmin } from "@/lib/auth-server";
 import type { AdminDeviceSummary } from "@/lib/types";
 
 interface AdminDeviceRpcRow {
@@ -31,8 +27,6 @@ interface AdminDeviceRpcRow {
   modem_status: "connected" | "disconnected" | "weak_signal";
   signal_rssi?: number | null;
   last_seen: string | null;
-  subscription_plan: "basic" | "pro";
-  pro_expires_at: string | null;
   owner_user_id: string | null;
   owner_email?: string | null;
   owner_full_name?: string | null;
@@ -40,14 +34,8 @@ interface AdminDeviceRpcRow {
   created_at: string;
 }
 
-const ALLOWED_EXTENSION_DAYS = new Set([30, 90, 365]);
-
 function enrichAdminDevice(row: AdminDeviceRpcRow): AdminDeviceSummary {
   const isStale = isTimestampStale(row.last_seen);
-  const sub = computeSubscriptionStatus(
-    row.subscription_plan,
-    row.pro_expires_at
-  );
 
   return {
     device_id: row.device_id,
@@ -60,10 +48,6 @@ function enrichAdminDevice(row: AdminDeviceRpcRow): AdminDeviceSummary {
     modem_status: isStale ? "disconnected" : row.modem_status,
     last_seen: row.last_seen,
     is_stale: isStale,
-    subscription_plan: row.subscription_plan,
-    pro_expires_at: row.pro_expires_at,
-    is_pro_active: sub.is_pro_active,
-    days_remaining: sub.days_remaining,
     owner_user_id: row.owner_user_id ?? null,
     owner_email: row.owner_email ?? null,
     owner_full_name: row.owner_full_name ?? null,
@@ -81,7 +65,7 @@ function generateApiKey(deviceId: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
-  return `sk_soil_${slug || "unit"}_${crypto.randomBytes(8).toString("hex")}`;
+  return `sk_soil_${slug || "unit"}_${crypto.randomBytes(32).toString("hex")}`;
 }
 
 function computeNextDeviceId(existing: AdminDeviceRpcRow[]): string {
@@ -127,13 +111,10 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Record<string, unknown>;
     const action =
-      typeof body.action === "string" && body.action.trim()
-        ? body.action.trim()
-        : "create";
+      typeof body.action === "string" && body.action.trim() ? body.action.trim() : "create";
 
     if (action === "create") {
-      let deviceId =
-        typeof body.device_id === "string" ? body.device_id.trim() : "";
+      let deviceId = typeof body.device_id === "string" ? body.device_id.trim() : "";
 
       if (!deviceId) {
         const { data: existingRows, error: listErr } =
@@ -143,15 +124,12 @@ export async function POST(req: NextRequest) {
             details: listErr.message,
           });
         }
-        deviceId = computeNextDeviceId(
-          (existingRows || []) as AdminDeviceRpcRow[]
-        );
+        deviceId = computeNextDeviceId((existingRows || []) as AdminDeviceRpcRow[]);
       }
 
       if (!DEVICE_ID_REGEX.test(deviceId) || deviceId.length < 3) {
         return jsonError("Format device_id tidak valid.", 400, {
-          message:
-            "device_id harus 3–32 karakter (alfanumerik, '-', atau '_').",
+          message: "device_id harus 3–32 karakter (alfanumerik, '-', atau '_').",
         });
       }
 
@@ -166,16 +144,13 @@ export async function POST(req: NextRequest) {
       const apiKey = generateApiKey(deviceId);
       const claimPin = generateClaimPin();
 
-      const { data, error } = await auth.userClient.rpc(
-        "admin_create_soil_device",
-        {
-          p_device_id: deviceId,
-          p_name: name,
-          p_location: location,
-          p_api_key: apiKey,
-          p_claim_pin: claimPin,
-        }
-      );
+      const { data, error } = await auth.userClient.rpc("admin_create_soil_device", {
+        p_device_id: deviceId,
+        p_name: name,
+        p_location: location,
+        p_api_key: apiKey,
+        p_claim_pin: claimPin,
+      });
 
       if (error) {
         const status = error.code === "23505" ? 409 : 400;
@@ -195,60 +170,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (action === "extend_subscription") {
-      const deviceId =
-        typeof body.device_id === "string" ? body.device_id.trim() : "";
-      const days = Number(body.days);
-
-      if (!DEVICE_ID_REGEX.test(deviceId)) {
-        return jsonError("Format device_id tidak valid.", 400);
-      }
-
-      if (!ALLOWED_EXTENSION_DAYS.has(days)) {
-        return jsonError("Durasi perpanjangan tidak valid.", 400, {
-          message: "Pilihan durasi hanya 30, 90, atau 365 hari.",
-        });
-      }
-
-      const { data, error } = await auth.userClient.rpc(
-        "admin_extend_soil_subscription",
-        {
-          p_device_id: deviceId,
-          p_days: days,
-        }
-      );
-
-      if (error) {
-        const status = error.code === "P0002" ? 404 : 500;
-        return jsonError("Gagal memperpanjang langganan Pro.", status, {
-          message: error.message,
-        });
-      }
-
-      const updated = data as AdminDeviceRpcRow;
-      return jsonOk({
-        status: "ok",
-        message: `Langganan Pro untuk ${deviceId} berhasil diperpanjang +${days} hari.`,
-        device: enrichAdminDevice(updated),
-      });
-    }
-
     if (action === "reset_ownership") {
-      const deviceId =
-        typeof body.device_id === "string" ? body.device_id.trim() : "";
+      const deviceId = typeof body.device_id === "string" ? body.device_id.trim() : "";
 
       if (!DEVICE_ID_REGEX.test(deviceId)) {
         return jsonError("Format device_id tidak valid.", 400);
       }
 
       const newClaimPin = generateClaimPin();
-      const { data, error } = await auth.userClient.rpc(
-        "admin_reset_soil_ownership",
-        {
-          p_device_id: deviceId,
-          p_new_claim_pin: newClaimPin,
-        }
-      );
+      const { data, error } = await auth.userClient.rpc("admin_reset_soil_ownership", {
+        p_device_id: deviceId,
+        p_new_claim_pin: newClaimPin,
+      });
 
       if (error) {
         const status = error.code === "P0002" ? 404 : 500;
@@ -267,9 +200,6 @@ export async function POST(req: NextRequest) {
 
     return jsonError("Aksi admin tidak dikenali.", 400);
   } catch (err: unknown) {
-    return jsonError(
-      getErrorMessage(err, "Payload permintaan admin tidak valid."),
-      400
-    );
+    return jsonError(getErrorMessage(err, "Payload permintaan admin tidak valid."), 400);
   }
 }

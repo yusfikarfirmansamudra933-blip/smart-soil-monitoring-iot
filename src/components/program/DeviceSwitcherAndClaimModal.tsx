@@ -2,8 +2,7 @@
 
 /**
  * Komponen: DeviceSwitcherAndClaimModal
- * Menyediakan dropdown pemilih stasiun Smart Soil IoT milik pelanggan
- * (lengkap dengan indikator online/offline, badge Paket Pro/Dasar & sisa hari)
+ * Menyediakan dropdown pemilih stasiun Smart Soil IoT milik peserta
  * serta modal dialog "+ Klaim Alat Baru" menggunakan Device ID + PIN 6 digit.
  */
 
@@ -22,7 +21,6 @@ import {
   X,
 } from "lucide-react";
 
-import { isDeviceProActive } from "@/lib/commercial-utils";
 import type { CustomerDeviceSummary } from "@/lib/types";
 
 interface DeviceSwitcherAndClaimModalProps {
@@ -56,17 +54,12 @@ export function DeviceSwitcherAndClaimModal({
 
   const activeDevice = useMemo(() => {
     if (!devices.length) return null;
-    return (
-      devices.find((d) => d.device_id === activeDeviceId) ?? devices[0] ?? null
-    );
+    return devices.find((d) => d.device_id === activeDeviceId) ?? devices[0] ?? null;
   }, [devices, activeDeviceId]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setDropdownOpen(false);
       }
     };
@@ -173,9 +166,7 @@ export function DeviceSwitcherAndClaimModal({
         return;
       }
 
-      setSuccessMessage(
-        "Alat berhasil diklaim! Paket Pro gratis 90 hari aktif."
-      );
+      setSuccessMessage("Alat berhasil diklaim! Semua fitur tersedia gratis.");
       await onClaimSuccess(normalizedId);
 
       closeTimerRef.current = setTimeout(() => {
@@ -183,9 +174,7 @@ export function DeviceSwitcherAndClaimModal({
         setSuccessMessage(null);
       }, 950);
     } catch {
-      setErrorMessage(
-        "Gagal terhubung ke server aktivasi. Periksa koneksi internet Anda."
-      );
+      setErrorMessage("Gagal terhubung ke server aktivasi. Periksa koneksi internet Anda.");
     } finally {
       setSubmitting(false);
     }
@@ -211,23 +200,6 @@ export function DeviceSwitcherAndClaimModal({
               : "ESP32-S3 Offline"
         }
       />
-    );
-  };
-
-  const renderPlanBadge = (device: CustomerDeviceSummary) => {
-    const proActive = device.is_pro_active || isDeviceProActive(device);
-    if (proActive) {
-      return (
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
-          PRO
-          {device.days_remaining > 0 ? ` • ${device.days_remaining} hr` : ""}
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-200/80 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-slate-600 shrink-0">
-        DASAR
-      </span>
     );
   };
 
@@ -266,7 +238,6 @@ export function DeviceSwitcherAndClaimModal({
                   ({activeDevice.name})
                 </span>
               )}
-              {activeDevice && renderPlanBadge(activeDevice)}
               <ChevronDown
                 className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${
                   dropdownOpen ? "rotate-180" : ""
@@ -328,7 +299,6 @@ export function DeviceSwitcherAndClaimModal({
                         <span className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
                           {dev.device_id}
                         </span>
-                        {renderPlanBadge(dev)}
                       </div>
                       <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate pl-4">
                         {dev.name || "Stasiun Smart Soil"}
@@ -341,9 +311,7 @@ export function DeviceSwitcherAndClaimModal({
                       )}
                     </div>
 
-                    {isSelected && (
-                      <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    )}
+                    {isSelected && <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />}
                   </button>
                 );
               })}
@@ -355,8 +323,7 @@ export function DeviceSwitcherAndClaimModal({
                 onClick={openClaimModal}
                 className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
               >
-                <Plus className="w-3.5 h-3.5" />
-                + Klaim Alat Baru
+                <Plus className="w-3.5 h-3.5" />+ Klaim Alat Baru
               </button>
             </div>
           </div>
@@ -409,9 +376,8 @@ export function DeviceSwitcherAndClaimModal({
               <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2.5 text-xs text-emerald-800 dark:text-emerald-300">
                 <Sparkles className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                 <span>
-                  Klaim unit baru otomatis mengaktifkan{" "}
-                  <strong>Paket Pro Gratis 90 Hari</strong> (Asisten AI, Dokter
-                  Daun, Edge AI PSRAM, Kalender HST, &amp; Ekspor CSV/PDF).
+                  Hubungkan alat untuk memantau lahan, berkonsultasi dengan AI, dan mengunduh
+                  laporan secara gratis.
                 </span>
               </div>
 
@@ -440,9 +406,7 @@ export function DeviceSwitcherAndClaimModal({
                   id="claim-device-id"
                   type="text"
                   value={deviceIdInput}
-                  onChange={(e) =>
-                    setDeviceIdInput(e.target.value.toUpperCase().trimStart())
-                  }
+                  onChange={(e) => setDeviceIdInput(e.target.value.toUpperCase().trimStart())}
                   placeholder="Contoh: SOIL-002"
                   autoComplete="off"
                   disabled={submitting || Boolean(successMessage)}
@@ -466,9 +430,7 @@ export function DeviceSwitcherAndClaimModal({
                     maxLength={6}
                     value={claimPinInput}
                     onChange={(e) =>
-                      setClaimPinInput(
-                        e.target.value.replace(/\D/g, "").slice(0, 6)
-                      )
+                      setClaimPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))
                     }
                     placeholder="Masukkan 6 digit angka"
                     autoComplete="off"

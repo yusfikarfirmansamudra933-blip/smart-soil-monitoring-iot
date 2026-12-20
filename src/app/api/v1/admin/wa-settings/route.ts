@@ -8,10 +8,7 @@
 import { NextRequest } from "next/server";
 import { getErrorMessage, jsonError, jsonOk } from "@/lib/api-utils";
 import { requireOwnerAdmin } from "@/lib/auth-server";
-import {
-  DEFAULT_ADMIN_WHATSAPP,
-  normalizeWhatsappNumber,
-} from "@/lib/commercial-utils";
+import { DEFAULT_ADMIN_WHATSAPP, normalizeWhatsappNumber } from "@/lib/contact";
 import {
   type AdminWaSettings,
   buildSignupWaMessage,
@@ -21,7 +18,7 @@ import {
 } from "@/lib/whatsapp-notifier";
 
 const DEFAULT_WA_SETTINGS: AdminWaSettings = {
-  wa_enabled: true,
+  wa_enabled: false,
   wa_provider: "callmebot",
   wa_target_phone: normalizeWhatsappNumber(DEFAULT_ADMIN_WHATSAPP),
   wa_api_key: "",
@@ -33,11 +30,7 @@ export async function GET(req: NextRequest) {
 
   const [{ data: settingsRow, error: settingsErr }, { data: leadsRows, error: leadsErr }] =
     await Promise.all([
-      auth.userClient
-        .from("soil_admin_settings")
-        .select("*")
-        .eq("id", 1)
-        .maybeSingle(),
+      auth.userClient.from("soil_admin_settings").select("*").eq("id", 1).maybeSingle(),
       auth.userClient.rpc("admin_list_registered_users"),
     ]);
 
@@ -56,12 +49,11 @@ export async function GET(req: NextRequest) {
   const settings: AdminWaSettings = settingsRow
     ? {
         wa_enabled: Boolean(settingsRow.wa_enabled),
-        wa_provider:
-          settingsRow.wa_provider === "fonnte" ? "fonnte" : "callmebot",
+        wa_provider: settingsRow.wa_provider === "fonnte" ? "fonnte" : "callmebot",
         wa_target_phone:
           normalizeWhatsappNumber(settingsRow.wa_target_phone) ||
           DEFAULT_WA_SETTINGS.wa_target_phone,
-        wa_api_key: String(settingsRow.wa_api_key || ""),
+        wa_api_key: settingsRow.wa_api_key ? "********" : "",
         updated_at: settingsRow.updated_at,
       }
     : DEFAULT_WA_SETTINGS;
@@ -85,14 +77,21 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as Record<string, unknown>;
     const action = String(body.action || "save").trim();
 
-    const provider: WhatsappProvider =
-      body.wa_provider === "fonnte" ? "fonnte" : "callmebot";
+    const provider: WhatsappProvider = body.wa_provider === "fonnte" ? "fonnte" : "callmebot";
     const targetPhone =
       normalizeWhatsappNumber(String(body.wa_target_phone || "")) ||
       normalizeWhatsappNumber(DEFAULT_ADMIN_WHATSAPP);
-    const apiKey = String(body.wa_api_key ?? "").trim();
-    const enabled =
-      body.wa_enabled === undefined ? true : Boolean(body.wa_enabled);
+    let apiKey = String(body.wa_api_key ?? "").trim();
+    if (apiKey === "********") {
+      const { data } = await auth.userClient
+        .from("soil_admin_settings")
+        .select("wa_api_key")
+        .eq("id", 1)
+        .single();
+      if (!data) return jsonError("Token belum tersedia", 400);
+      apiKey = data.wa_api_key;
+    }
+    const enabled = body.wa_enabled === undefined ? true : Boolean(body.wa_enabled);
 
     // Simpan perubahan ke `soil_admin_settings`
     const { data: saved, error: saveErr } = await auth.userClient
@@ -136,19 +135,16 @@ export async function POST(req: NextRequest) {
       return jsonOk({
         status: "ok",
         message: sendRes.detail,
-        settings: saved,
+        settings: { ...saved, wa_api_key: apiKey ? "********" : "" },
       });
     }
 
     return jsonOk({
       status: "ok",
       message: "Pengaturan notifikasi WhatsApp berhasil disimpan.",
-      settings: saved,
+      settings: { ...saved, wa_api_key: apiKey ? "********" : "" },
     });
   } catch (err: unknown) {
-    return jsonError(
-      getErrorMessage(err, "Gagal memproses pengaturan WhatsApp Admin."),
-      400
-    );
+    return jsonError(getErrorMessage(err, "Gagal memproses pengaturan WhatsApp Admin."), 400);
   }
 }

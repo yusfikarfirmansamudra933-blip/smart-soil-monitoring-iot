@@ -40,20 +40,17 @@ export interface ModemBuzzerEvaluation {
  */
 export function computeCalibratedPh(
   normalized: SoilTelemetryRecord,
-  config: SoilDeviceConfig
+  config: SoilDeviceConfig,
+  localOffset = 0
 ): number | null {
   if (normalized.sensor_status.ph !== "online") {
-    return normalized.soil_ph;
+    return null;
   }
 
-  const phCalOffset = Number(config.ph_cal_offset ?? 0);
+  const phCalOffset = config.ph_cal_offset ? Number(config.ph_cal_offset) - localOffset : 0;
 
   if (normalized.soil_ph !== null && Number.isFinite(normalized.soil_ph)) {
-    return clampNumber(
-      Number((normalized.soil_ph + phCalOffset).toFixed(2)),
-      0,
-      14
-    );
+    return clampNumber(Number((normalized.soil_ph + phCalOffset).toFixed(2)), 0, 14);
   }
 
   if (
@@ -142,8 +139,7 @@ export function evaluateTelemetryAlerts(params: {
   config: SoilDeviceConfig;
   modemEval: ModemBuzzerEvaluation;
 }): NewSoilAlertInsert[] {
-  const { deviceId, normalized, finalPh, finalMoisture, config, modemEval } =
-    params;
+  const { deviceId, normalized, finalPh, finalMoisture, config, modemEval } = params;
   const alerts: NewSoilAlertInsert[] = [];
 
   // 1. Evaluasi Batas pH Tanah
@@ -266,22 +262,31 @@ export function evaluateTelemetryAlerts(params: {
 
   // 6. Evaluasi Sisa Pulsa Modem 4G Menipis (Active Buzzer)
   if (modemEval.isCreditLow) {
-    const formattedCredit = Number(normalized.modem_credit_rp).toLocaleString(
-      "id-ID"
-    );
+    const formattedCredit = Number(normalized.modem_credit_rp).toLocaleString("id-ID");
     const formattedMin = modemEval.creditMinRp.toLocaleString("id-ID");
 
     alerts.push({
       device_id: deviceId,
       alert_type: "modem_credit_low",
       severity: "critical",
-      title: "Sisa Pulsa Modem 4G Menipis — Active Buzzer AKTIF",
-      message: `Sisa pulsa Modem 4G (Rp ${formattedCredit}) di bawah batas minimum (Rp ${formattedMin}). Active Buzzer ESP32-S3 diaktifkan.`,
+      title: "Sisa Pulsa Modem 4G Menipis",
+      message: `Sisa pulsa Modem 4G (Rp ${formattedCredit}) di bawah batas minimum (Rp ${formattedMin}).`,
       metric_value: `Rp ${formattedCredit}`,
       threshold_value: `< Rp ${formattedMin}`,
       is_demo: normalized.is_demo,
     });
   }
 
+  if (modemEval.isQuotaLow)
+    alerts.push({
+      device_id: deviceId,
+      alert_type: "modem_quota_low",
+      severity: "warning",
+      title: "Kuota modem menipis",
+      message: "Kuota modem di bawah ambang perangkat.",
+      metric_value: String(normalized.modem_quota_mb) + " MB",
+      threshold_value: "< " + modemEval.quotaMinMb + " MB",
+      is_demo: normalized.is_demo,
+    });
   return alerts;
 }

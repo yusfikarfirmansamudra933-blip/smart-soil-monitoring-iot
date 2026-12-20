@@ -10,10 +10,7 @@
 import React, { useEffect, useState } from "react";
 import { Bell, Save, Settings2, Sliders } from "lucide-react";
 
-import {
-  DMS_INTERFACE_OPTIONS,
-  PH_INTERFACE_OPTIONS,
-} from "@/lib/sensor-drivers";
+import { DMS_INTERFACE_OPTIONS, PH_INTERFACE_OPTIONS } from "@/lib/sensor-drivers";
 import {
   DmsInterfaceMode,
   PhInterfaceMode,
@@ -22,10 +19,7 @@ import {
   UserRole,
 } from "@/lib/types";
 import { HardwareDiagnosticsGrid } from "@/components/device/HardwareDiagnosticsGrid";
-import {
-  RemoteControlPanel,
-  RemoteDeviceCommand,
-} from "@/components/device/RemoteControlPanel";
+import { RemoteControlPanel, RemoteDeviceCommand } from "@/components/device/RemoteControlPanel";
 import { TelemetryTesterCard } from "@/components/device/TelemetryTesterCard";
 
 // ─── Props Interface ────────────────────────────────────────────────────────
@@ -110,9 +104,7 @@ export function DeviceManagementView({
       });
       const json = await res.json();
       if (res.ok) {
-        setRemoteCmdStatus(
-          json.message || "Perintah jarak jauh berhasil dikirim."
-        );
+        setRemoteCmdStatus(json.message || "Perintah jarak jauh berhasil dikirim.");
         if (typeof json.force_power_save === "boolean") {
           setCfg((prev) => ({
             ...prev,
@@ -124,14 +116,10 @@ export function DeviceManagementView({
         }
         onTriggerRefresh();
       } else {
-        setRemoteCmdStatus(
-          `Gagal: ${json.error || "Gagal mengirim perintah"}`
-        );
+        setRemoteCmdStatus(`Gagal: ${json.error || "Gagal mengirim perintah"}`);
       }
     } catch (err: unknown) {
-      setRemoteCmdStatus(
-        `Error: ${err instanceof Error ? err.message : "Kesalahan jaringan"}`
-      );
+      setRemoteCmdStatus(`Error: ${err instanceof Error ? err.message : "Kesalahan jaringan"}`);
     } finally {
       setSendingRemoteCmd(null);
     }
@@ -141,12 +129,18 @@ export function DeviceManagementView({
     e.preventDefault();
     setSaving(true);
     setSaveMessage(null);
-    await onSaveConfig(cfg, {
-      name: identity.name,
-      location: identity.location,
-      firmware_version: identity.firmware_version,
-    });
-    setSaving(false);
+    try {
+      await onSaveConfig(cfg, {
+        name: identity.name,
+        location: identity.location,
+        firmware_version: identity.firmware_version,
+      });
+    } catch (e) {
+      setSaveMessage(e instanceof Error ? e.message : "Gagal menyimpan");
+      return;
+    } finally {
+      setSaving(false);
+    }
     setSaveMessage(
       "Konfigurasi perangkat & driver sensor modular berhasil disimpan ke PostgreSQL!"
     );
@@ -171,9 +165,7 @@ export function DeviceManagementView({
 
       {/* 3. Configuration Form & Live Telemetry Tester */}
       <div
-        className={`grid grid-cols-1 ${
-          userRole === "owner_admin" ? "lg:grid-cols-3" : ""
-        } gap-6`}
+        className={`grid grid-cols-1 ${userRole === "owner_admin" ? "lg:grid-cols-3" : ""} gap-6`}
       >
         <form
           onSubmit={handleSave}
@@ -191,45 +183,33 @@ export function DeviceManagementView({
           {/* Device Identity & Telemetry Intervals */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div>
-              <label className="block font-semibold mb-1">
-                Nama Identitas Perangkat
-              </label>
+              <label className="block font-semibold mb-1">Nama Identitas Perangkat</label>
               <input
                 type="text"
                 value={identity.name}
-                onChange={(e) =>
-                  setIdentity({ ...identity, name: e.target.value })
-                }
+                onChange={(e) => setIdentity({ ...identity, name: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
             </div>
 
             <div>
-              <label className="block font-semibold mb-1">
-                Lokasi Lahan / Stasiun
-              </label>
+              <label className="block font-semibold mb-1">Lokasi Lahan / Stasiun</label>
               <input
                 type="text"
                 value={identity.location}
-                onChange={(e) =>
-                  setIdentity({ ...identity, location: e.target.value })
-                }
+                onChange={(e) => setIdentity({ ...identity, location: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
             </div>
 
             <div>
-              <label className="block font-semibold mb-1">
-                Interval Pembacaan Sensor (detik)
-              </label>
+              <label className="block font-semibold mb-1">Interval Pembacaan Sensor (detik)</label>
               <input
                 type="number"
                 min={5}
                 max={3600}
                 value={cfg.read_interval_sec}
-                onChange={(e) =>
-                  setCfg({ ...cfg, read_interval_sec: Number(e.target.value) })
-                }
+                onChange={(e) => setCfg({ ...cfg, read_interval_sec: Number(e.target.value) })}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
             </div>
@@ -243,9 +223,7 @@ export function DeviceManagementView({
                 min={10}
                 max={7200}
                 value={cfg.send_interval_sec}
-                onChange={(e) =>
-                  setCfg({ ...cfg, send_interval_sec: Number(e.target.value) })
-                }
+                onChange={(e) => setCfg({ ...cfg, send_interval_sec: Number(e.target.value) })}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
             </div>
@@ -258,20 +236,14 @@ export function DeviceManagementView({
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               >
                 <option value="Asia/Jakarta">WIB (Asia/Jakarta, UTC+7)</option>
-                <option value="Asia/Makassar">
-                  WITA (Asia/Makassar, UTC+8)
-                </option>
-                <option value="Asia/Jayapura">
-                  WIT (Asia/Jayapura, UTC+9)
-                </option>
+                <option value="Asia/Makassar">WITA (Asia/Makassar, UTC+8)</option>
+                <option value="Asia/Jayapura">WIT (Asia/Jayapura, UTC+9)</option>
                 <option value="UTC">UTC</option>
               </select>
             </div>
 
             <div>
-              <label className="block font-semibold mb-1">
-                Versi Firmware ESP32
-              </label>
+              <label className="block font-semibold mb-1">Versi Firmware ESP32</label>
               <input
                 type="text"
                 value={identity.firmware_version}
@@ -295,9 +267,7 @@ export function DeviceManagementView({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block font-semibold mb-1">
-                  Mode Komunikasi Sensor pH Tanah
-                </label>
+                <label className="block font-semibold mb-1">Mode Komunikasi Sensor pH Tanah</label>
                 <select
                   value={cfg.ph_interface_mode}
                   onChange={(e) =>
@@ -317,9 +287,7 @@ export function DeviceManagementView({
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">
-                  Mode Komunikasi Sensor DMS
-                </label>
+                <label className="block font-semibold mb-1">Mode Komunikasi Sensor DMS</label>
                 <select
                   value={cfg.dms_interface_mode}
                   onChange={(e) =>
@@ -349,9 +317,7 @@ export function DeviceManagementView({
                     type="number"
                     step="0.01"
                     value={cfg.ph_cal_offset ?? 0}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, ph_cal_offset: Number(e.target.value) })
-                    }
+                    onChange={(e) => setCfg({ ...cfg, ph_cal_offset: Number(e.target.value) })}
                     className="w-28 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-emerald-500/30 font-mono"
                   />
                   <button
@@ -366,8 +332,8 @@ export function DeviceManagementView({
                   </button>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Tancapkan probe ke tanah subur/netral lembap, tunggu 1 menit,
-                  lalu klik tombol hijau untuk otomatis menyetel ke pH 7.00.
+                  Tancapkan probe ke tanah subur/netral lembap, tunggu 1 menit, lalu klik tombol
+                  hijau untuk otomatis menyetel ke pH 7.00.
                 </p>
               </div>
 
@@ -377,9 +343,7 @@ export function DeviceManagementView({
                     id="dms_cal_chk"
                     type="checkbox"
                     checked={cfg.dms_calibrated}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, dms_calibrated: e.target.checked })
-                    }
+                    onChange={(e) => setCfg({ ...cfg, dms_calibrated: e.target.checked })}
                     className="w-4 h-4 accent-emerald-600 rounded"
                   />
                   <label htmlFor="dms_cal_chk" className="font-semibold">
@@ -387,28 +351,20 @@ export function DeviceManagementView({
                   </label>
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">
-                    ADC Kering (0%)
-                  </label>
+                  <label className="block font-semibold mb-1">ADC Kering (0%)</label>
                   <input
                     type="number"
                     value={cfg.dms_raw_dry}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, dms_raw_dry: Number(e.target.value) })
-                    }
+                    onChange={(e) => setCfg({ ...cfg, dms_raw_dry: Number(e.target.value) })}
                     className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">
-                    ADC Basah (100%)
-                  </label>
+                  <label className="block font-semibold mb-1">ADC Basah (100%)</label>
                   <input
                     type="number"
                     value={cfg.dms_raw_wet}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, dms_raw_wet: Number(e.target.value) })
-                    }
+                    onChange={(e) => setCfg({ ...cfg, dms_raw_wet: Number(e.target.value) })}
                     className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                   />
                 </div>
@@ -433,9 +389,7 @@ export function DeviceManagementView({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block font-semibold mb-1">
-                  Batas Minimum Kuota Data 4G (MB)
-                </label>
+                <label className="block font-semibold mb-1">Batas Minimum Kuota Data 4G (MB)</label>
                 <input
                   type="number"
                   min={50}
@@ -450,8 +404,7 @@ export function DeviceManagementView({
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  Active Buzzer menyala jika sisa kuota &lt;{" "}
-                  {cfg.modem_quota_min_mb ?? 500} MB
+                  Active Buzzer menyala jika sisa kuota &lt; {cfg.modem_quota_min_mb ?? 500} MB
                 </p>
               </div>
 
@@ -485,16 +438,14 @@ export function DeviceManagementView({
                   Aktifkan Active Buzzer Otomatis (GPIO 21)
                 </div>
                 <div className="text-[11px] text-slate-500">
-                  Bunyikan buzzer ESP32-S3 N16R8 otomatis saat kuota atau pulsa
-                  modem 4G berada di bawah batas minimum
+                  Bunyikan buzzer ESP32-S3 N16R8 otomatis saat kuota atau pulsa modem 4G berada di
+                  bawah batas minimum
                 </div>
               </div>
               <input
                 type="checkbox"
                 checked={cfg.buzzer_enabled !== false}
-                onChange={(e) =>
-                  setCfg({ ...cfg, buzzer_enabled: e.target.checked })
-                }
+                onChange={(e) => setCfg({ ...cfg, buzzer_enabled: e.target.checked })}
                 className="w-4 h-4 accent-emerald-600"
               />
             </label>

@@ -29,6 +29,7 @@ import { SmkTeknikPalBrand } from "@/components/common/SmkTeknikPalBrand";
 // ─── Props & Static Data ────────────────────────────────────────────────────
 
 interface SettingsViewProps {
+  deviceId: string | null;
   darkMode: boolean;
   onToggleDarkMode: () => void;
   canInstallPwa: boolean;
@@ -100,12 +101,13 @@ const IMPLEMENTATION_STAGES = [
 // ─── Settings View ──────────────────────────────────────────────────────────
 
 export function SettingsView({
+  deviceId,
   darkMode,
   onToggleDarkMode,
   canInstallPwa,
   onInstallPwa,
 }: SettingsViewProps) {
-  const mqttTopics = getMqttTopics("SOIL-001");
+  const mqttTopics = getMqttTopics(deviceId || "{device_id}", DEFAULT_MQTT_CONFIG.topicPrefix);
 
   return (
     <div className="space-y-6">
@@ -151,8 +153,8 @@ export function SettingsView({
                 Instalasi Aplikasi Android / Desktop (PWA)
               </div>
               <p className="text-xs text-slate-500">
-                Dilengkapi Web App Manifest, Service Worker, Splash Screen, dan
-                deteksi Offline State.
+                Dilengkapi Web App Manifest, Service Worker, Splash Screen, dan deteksi Offline
+                State.
               </p>
             </div>
             <button
@@ -180,8 +182,8 @@ export function SettingsView({
                 Autentikasi API Key ESP32
               </div>
               <p className="text-slate-500 mb-1">
-                Sertakan pada header HTTP <code>X-API-Key</code> saat ESP32
-                mengirim data ke <code>POST /api/v1/telemetry</code>:
+                Sertakan pada header HTTP <code>X-API-Key</code> saat ESP32 mengirim data ke{" "}
+                <code>POST /api/v1/telemetry</code>:
               </p>
               <code className="block p-2 rounded bg-slate-900 text-emerald-400 font-mono">
                 X-API-Key: &lt;API_KEY_PERANGKAT_DARI_OWNER_ADMIN&gt;
@@ -191,7 +193,7 @@ export function SettingsView({
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
               <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 mb-1">
                 <Radio className="w-4 h-4 text-emerald-500" />
-                Topik Arsitektur MQTT-Ready ({DEFAULT_MQTT_CONFIG.brokerUrl})
+                Rancangan MQTT · koneksi aktif via HTTP ({DEFAULT_MQTT_CONFIG.brokerUrl})
               </div>
               <ul className="space-y-1 font-mono text-[11px] text-slate-600 dark:text-slate-300">
                 <li>• Telemetry Pub: {mqttTopics.telemetryPublish}</li>
@@ -223,7 +225,7 @@ export function SettingsView({
 
 // ─── About Project View ─────────────────────────────────────────────────────
 
-export function AboutProjectView() {
+export function AboutProjectView({ deviceId }: { deviceId: string | null }) {
   return (
     <div className="space-y-6">
       {/* Official School & Student Creator Card */}
@@ -240,26 +242,22 @@ export function AboutProjectView() {
               Tentang Proyek — Smart Soil Monitoring IoT
             </h2>
             <p className="text-xs text-slate-500">
-              Karya Siswa Jurusan TOI (Teknik Otomasi Industri) Kelas XI TOI B —
-              SMK Teknik PAL Surabaya
+              Karya Siswa Jurusan TOI (Teknik Otomasi Industri) Kelas XI TOI B — SMK Teknik PAL
+              Surabaya
             </p>
           </div>
         </div>
         <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-          <strong>Smart Soil Monitoring IoT</strong> merupakan karya inovasi
-          siswa <strong>SMK Teknik PAL Surabaya</strong> dari{" "}
-          <strong>
-            Jurusan TOI (Teknik Otomasi Industri) — Kelas XI TOI B
-          </strong>{" "}
-          yang dirancang dengan standar <em>Industrial IoT</em> berbasis{" "}
-          <strong>ESP32-S3 N16R8</strong>,{" "}
-          <strong>2× sensor arus DC INA226</strong> (untuk Panel Surya &amp;
-          Baterai), <strong>CN3791 MPPT</strong>,{" "}
+          <strong>Smart Soil Monitoring IoT</strong> merupakan karya inovasi siswa{" "}
+          <strong>SMK Teknik PAL Surabaya</strong> dari{" "}
+          <strong>Jurusan TOI (Teknik Otomasi Industri) — Kelas XI TOI B</strong> yang dirancang
+          dengan standar <em>Industrial IoT</em> berbasis <strong>ESP32-S3 N16R8</strong>,{" "}
+          <strong>2× sensor arus DC INA226</strong> (untuk Panel Surya &amp; Baterai),{" "}
+          <strong>CN3791 MPPT</strong>,{" "}
           <strong>Active Buzzer peringatan sisa pulsa Modem 4G</strong>,{" "}
-          <strong>DS18B20 Waterproof</strong>,{" "}
-          <strong>Capacitive Soil Moisture</strong>, dan{" "}
-          <strong>Sensor pH Tanah output Analog ADC + DMS</strong> dengan
-          arsitektur <strong>Driver Sensor Modular</strong>.
+          <strong>DS18B20 Waterproof</strong>, <strong>Capacitive Soil Moisture</strong>, dan{" "}
+          <strong>Sensor pH Tanah output Analog ADC + DMS</strong> dengan arsitektur{" "}
+          <strong>Driver Sensor Modular</strong>.
         </p>
       </div>
 
@@ -279,12 +277,8 @@ export function AboutProjectView() {
                 {item.no}
               </span>
               <div>
-                <div className="font-bold text-slate-900 dark:text-white">
-                  {item.name}
-                </div>
-                <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                  {item.role}
-                </p>
+                <div className="font-bold text-slate-900 dark:text-white">{item.name}</div>
+                <p className="text-slate-500 dark:text-slate-400 mt-0.5">{item.role}</p>
               </div>
             </div>
           ))}
@@ -323,7 +317,7 @@ Headers:
   X-API-Key: <API_KEY_PERANGKAT_DARI_OWNER_ADMIN>
 
 {
-  "device_id": "SOIL-001",
+  "device_id": "${deviceId || "pilih perangkat"}",
   "timestamp": "2026-11-19T10:00:00Z",
   "soil_ph": 6.5,
   "soil_moisture": 58.2,

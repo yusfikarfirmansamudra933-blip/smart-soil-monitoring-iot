@@ -2,7 +2,7 @@
  * @file auth-client.ts
  * @description Helper autentikasi browser menggunakan `@supabase/supabase-js`
  * dengan persistensi sesi, refresh token otomatis, dan sinkronisasi profil
- * pengguna `soil_user_profiles` untuk aplikasi Smart Soil Monitoring SaaS.
+ * pengguna `soil_user_profiles` untuk aplikasi Smart Soil Monitoring.
  */
 
 import {
@@ -123,7 +123,7 @@ export async function signInWithEmail(
   };
 }
 
-/** Mendaftarkan akun petani/pelanggan baru beserta nama lengkap & nomor WhatsApp. */
+/** Mendaftarkan akun petani/peserta baru beserta nama lengkap & nomor WhatsApp. */
 export async function signUpWithEmail({
   email,
   password,

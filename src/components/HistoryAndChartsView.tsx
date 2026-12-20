@@ -6,26 +6,14 @@
  * serta tabel riwayat pengukuran lengkap dari PostgreSQL.
  */
 
-import React, { useMemo, useState } from "react";
-import {
-  Calendar,
-  FileSpreadsheet,
-  FileText,
-  Filter,
-  History,
-  Lock,
-  RefreshCw,
-} from "lucide-react";
+import React, { useMemo, useState, useEffect } from "react";
+import { Calendar, FileSpreadsheet, FileText, Filter, History, RefreshCw } from "lucide-react";
 
-import {
-  SoilDeviceConfig,
-  SoilTelemetryRecord,
-  TimeRangeOption,
-} from "@/lib/types";
+import { SoilDeviceConfig, SoilTelemetryRecord, TimeRangeOption } from "@/lib/types";
 import { HistoryChartsGrid } from "@/components/history/HistoryChartsGrid";
 import { HistoryRecordsTable } from "@/components/history/HistoryRecordsTable";
-import { ProSubscriptionGate } from "@/components/commercial/ProSubscriptionGate";
 import {
+  csvPage,
   exportTelemetryToCsv,
   exportTelemetryToPdf,
   METRIC_FILTER_TABS,
@@ -36,15 +24,12 @@ import {
 // ─── Props Interface ────────────────────────────────────────────────────────
 
 interface HistoryViewProps {
-  history: SoilTelemetryRecord[];
+  accessToken: string;
   selectedRange: TimeRangeOption;
   onSelectRange: (range: TimeRangeOption) => void;
   config: SoilDeviceConfig;
   latest?: SoilTelemetryRecord | null;
   onRefresh: () => void;
-  isProActive?: boolean;
-  userEmail?: string | null;
-  proExpiresAt?: string | null;
 }
 
 const PAGE_SIZE = 10;
@@ -53,56 +38,88 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 // ─── Component ──────────────────────────────────────────────────────────────
 
 export function HistoryAndChartsView({
-  history,
+  accessToken,
   selectedRange,
   onSelectRange,
   config,
   latest,
   onRefresh,
-  isProActive = true,
-  userEmail = null,
-  proExpiresAt = null,
 }: HistoryViewProps) {
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [activeMetric, setActiveMetric] = useState<MetricFilterKey>("all");
   const [page, setPage] = useState(1);
-  const [showPdfGate, setShowPdfGate] = useState(false);
-
-  const isExceeding24h = useMemo(() => {
-    if (selectedRange === "7d" || selectedRange === "30d") return true;
-    if (startDate) {
-      const startMs = Date.parse(startDate);
-      if (!Number.isNaN(startMs)) {
-        const endMs = endDate ? Date.parse(endDate) + 86399000 : Date.now();
-        if (
-          !Number.isNaN(endMs) &&
-          (endMs - startMs > ONE_DAY_MS || Date.now() - startMs > ONE_DAY_MS)
-        ) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }, [selectedRange, startDate, endDate]);
 
   // ─── Filtered & Memoized Datasets ─────────────────────────────────────────
 
-  const filteredRecords = useMemo(() => {
-    return history.filter((item) => {
-      const t = new Date(item.ts).getTime();
-      if (startDate) {
-        const s = new Date(startDate).getTime();
-        if (t < s) return false;
-      }
-      if (endDate) {
-        const e = new Date(endDate).getTime() + 86399000;
-        if (t > e) return false;
-      }
-      return true;
-    });
-  }, [history, startDate, endDate]);
-
+  const [filteredRecords, setRecords] = useState<SoilTelemetryRecord[]>([]);
+  const [pagedRows, setRows] = useState<SoilTelemetryRecord[]>([]);
+  const [totalCount, setCount] = useState(0);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(() => Date.now());
+  const [exporting, setExporting] = useState(false);
+  const deviceId = config.device_id;
+  const query = useMemo(() => {
+    const q = new URLSearchParams({ device_id: deviceId, range: selectedRange });
+    let tz = config.timezone || "Asia/Jakarta";
+    try {
+      new Intl.DateTimeFormat("id-ID", { timeZone: tz });
+    } catch {
+      tz = "Asia/Jakarta";
+    }
+    const midnight = (date: string, extra: number) => {
+      const stamp = Date.parse(date + "T00:00:00Z") + extra * ONE_DAY_MS;
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hourCycle: "h23",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).formatToParts(stamp);
+      const fields = Object.fromEntries(parts.map((p) => [p.type, Number(p.value)]));
+      return (
+        2 * stamp - Date.UTC(fields.year, fields.month - 1, fields.day, fields.hour, fields.minute)
+      );
+    };
+    if (startDate) q.set("start", new Date(midnight(startDate, 0)).toISOString());
+    if (endDate) q.set("end", new Date(midnight(endDate, 1) - 1).toISOString());
+    else q.set("end", new Date(refresh).toISOString());
+    return "/api/v1/telemetry/history?" + q;
+  }, [deviceId, selectedRange, startDate, endDate, config.timezone, refresh]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setError("");
+    setRows([]);
+    setRecords([]);
+    setCount(0);
+    const load = async (params: string) => {
+      const res = await fetch(query + params, {
+        headers: { Authorization: "Bearer " + accessToken },
+        signal: controller.signal,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || data.error);
+      return data;
+    };
+    Promise.all([
+      load("&mode=summary"),
+      load("&limit=" + PAGE_SIZE + "&offset=" + (page - 1) * PAGE_SIZE),
+    ])
+      .then(([summary, raw]) => {
+        if (!controller.signal.aborted) {
+          setRecords(summary.records);
+          setCount(summary.count);
+          setRows(raw.records.reverse());
+        }
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      });
+    return () => controller.abort();
+  }, [query, page, accessToken, refresh]);
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const chartData = useMemo(() => {
     return filteredRecords.map((item) => ({
       time: new Date(item.ts).toLocaleString("id-ID", {
@@ -112,49 +129,58 @@ export function HistoryAndChartsView({
         minute: "2-digit",
       }),
       soil_ph: item.soil_ph,
-      soil_moisture: config.dms_calibrated
-        ? item.soil_moisture
-        : item.soil_dms_raw,
+      soil_moisture: config.dms_calibrated ? item.soil_moisture : item.soil_dms_raw,
       soil_dms_raw: item.soil_dms_raw,
       soil_temperature: item.soil_temperature,
       battery_voltage: item.battery_voltage,
     }));
   }, [filteredRecords, config.dms_calibrated]);
 
-  const reversedTable = useMemo(
-    () => [...filteredRecords].reverse(),
-    [filteredRecords]
-  );
-  const totalPages = Math.max(1, Math.ceil(reversedTable.length / PAGE_SIZE));
-  const pagedRows = reversedTable.slice(
-    (page - 1) * PAGE_SIZE,
-    page * PAGE_SIZE
-  );
-
-  // ─── Export Actions ───────────────────────────────────────────────────────
-
-  const handleExportCSV = () => {
-    if (isProActive === false) {
-      setShowPdfGate((prev) => !prev);
-      return;
+  const handleExportCSV = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setError("");
+    try {
+      const parts: Blob[] = [];
+      let offset = 0;
+      while (offset < totalCount) {
+        const res = await fetch(query + "&mode=export&limit=500&offset=" + offset, {
+          headers: { Authorization: "Bearer " + accessToken },
+        });
+        if (!res.ok) throw new Error("Ekspor gagal. Coba lagi.");
+        const { records } = await res.json();
+        if (!records.length) throw new Error("Riwayat berubah. Segarkan lalu ulangi ekspor.");
+        parts.push(new Blob([csvPage(records.reverse(), offset === 0)]));
+        offset += records.length;
+      }
+      exportTelemetryToCsv(parts, selectedRange);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Ekspor gagal");
+    } finally {
+      setExporting(false);
     }
-    exportTelemetryToCsv(reversedTable, selectedRange);
   };
 
   const handleExportPDF = () => {
-    if (isProActive === false) {
-      setShowPdfGate((prev) => !prev);
-      return;
-    }
-    exportTelemetryToPdf(reversedTable, selectedRange, {
+    exportTelemetryToPdf([...filteredRecords].reverse(), selectedRange, {
       config,
-      latest: latest ?? reversedTable[0] ?? null,
+      latest: latest ?? filteredRecords.at(-1) ?? null,
     });
   };
 
   return (
     <div className="space-y-6">
-      {/* Controls & Time Range Bar */}
+      {error && (
+        <p role="alert" className="text-red-600">
+          {error}
+        </p>
+      )}
+      <p className="text-sm">
+        {exporting
+          ? "Menyiapkan CSV…"
+          : totalCount +
+            " sampel. Grafik dan PDF menampilkan rata-rata per interval. Tabel dan CSV berisi sampel asli."}
+      </p>
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-center gap-2.5">
@@ -179,6 +205,7 @@ export function HistoryAndChartsView({
                   key={r.value}
                   type="button"
                   onClick={() => {
+                    setRefresh(Date.now());
                     onSelectRange(r.value);
                     setPage(1);
                   }}
@@ -195,7 +222,10 @@ export function HistoryAndChartsView({
 
             <button
               type="button"
-              onClick={onRefresh}
+              onClick={() => {
+                onRefresh();
+                setRefresh(Date.now());
+              }}
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-slate-600 dark:text-slate-300 transition"
               title="Muat Ulang Data"
             >
@@ -205,34 +235,18 @@ export function HistoryAndChartsView({
             <button
               type="button"
               onClick={handleExportCSV}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition shadow-sm ${
-                isProActive === false
-                  ? "bg-amber-600 hover:bg-amber-500"
-                  : "bg-emerald-600 hover:bg-emerald-500"
-              }`}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition shadow-sm ${"bg-emerald-600 hover:bg-emerald-500"}`}
             >
-              {isProActive === false ? (
-                <Lock className="w-4 h-4" />
-              ) : (
-                <FileSpreadsheet className="w-4 h-4" />
-              )}
+              <FileSpreadsheet className="w-4 h-4" />
               Export CSV
             </button>
 
             <button
               type="button"
               onClick={handleExportPDF}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition shadow-sm ${
-                isProActive === false
-                  ? "bg-amber-600 hover:bg-amber-500"
-                  : "bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600"
-              }`}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition shadow-sm ${"bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600"}`}
             >
-              {isProActive === false ? (
-                <Lock className="w-4 h-4" />
-              ) : (
-                <FileText className="w-4 h-4" />
-              )}
+              <FileText className="w-4 h-4" />
               Laporan Kesehatan PDF
             </button>
           </div>
@@ -268,6 +282,8 @@ export function HistoryAndChartsView({
               <button
                 type="button"
                 onClick={() => {
+                  setPage(1);
+                  setRefresh(Date.now());
                   setStartDate("");
                   setEndDate("");
                 }}
@@ -298,48 +314,22 @@ export function HistoryAndChartsView({
         </div>
       </div>
 
-      {/* Pro Gate Panel for CSV & PDF Export */}
-      {isProActive === false && showPdfGate && (
-        <ProSubscriptionGate
-          isProActive={false}
-          featureName="Ekspor CSV & Cetak Laporan Kesehatan PDF"
-          featureDescription="Ekspor data telemetri ke spreadsheet CSV dan Laporan Kesehatan Lahan PDF siap cetak (statistik min/rata-rata/maks, evaluasi pH, dan log telemetri) tersedia pada Paket Pro."
-          deviceId={config.device_id}
-          userEmail={userEmail}
-          proExpiresAt={proExpiresAt}
-          variant="card"
-        >
-          <span />
-        </ProSubscriptionGate>
-      )}
+      <HistoryChartsGrid
+        chartData={chartData}
+        activeMetric={activeMetric}
+        selectedRange={selectedRange}
+        config={config}
+      />
 
-      {/* Interactive Charts Grid & History Data Table (Gated if > 24h on Basic Plan) */}
-      <ProSubscriptionGate
-        isProActive={isProActive !== false || !isExceeding24h}
-        featureName="Riwayat Grafik & Data > 24 Jam"
-        featureDescription="Riwayat telemetri 7 hari hingga 30 hari serta rentang tanggal lebih dari 24 jam tersedia pada Paket Pro. Data & grafik 1h / 6h / 24h tetap dapat diakses gratis."
-        deviceId={config.device_id}
-        userEmail={userEmail}
-        proExpiresAt={proExpiresAt}
-        variant="card"
-      >
-        <HistoryChartsGrid
-          chartData={chartData}
-          activeMetric={activeMetric}
-          selectedRange={selectedRange}
-          config={config}
-        />
-
-        <HistoryRecordsTable
-          totalCount={reversedTable.length}
-          pagedRows={pagedRows}
-          page={page}
-          totalPages={totalPages}
-          config={config}
-          onPageChange={setPage}
-          onExportCsv={handleExportCSV}
-        />
-      </ProSubscriptionGate>
+      <HistoryRecordsTable
+        totalCount={totalCount}
+        pagedRows={pagedRows}
+        page={page}
+        totalPages={totalPages}
+        config={config}
+        onPageChange={setPage}
+        onExportCsv={handleExportCSV}
+      />
     </div>
   );
 }

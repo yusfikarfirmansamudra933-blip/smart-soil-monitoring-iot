@@ -2,7 +2,7 @@
 
 /**
  * Sub-komponen Penguji Endpoint HTTP REST API Telemetri ESP32 (POST /api/v1/telemetry)
- * Mengirim paket JSON nyata (is_demo: false) dengan X-API-Key ke PostgreSQL.
+ * Mengirim paket JSON nyata (is_demo: true) dengan X-API-Key ke PostgreSQL.
  */
 
 import React, { useEffect, useState } from "react";
@@ -58,37 +58,24 @@ export function TelemetryTesterCard({
       const payload = {
         device_id: deviceId || "SOIL-001",
         timestamp: new Date().toISOString(),
-        soil_ph:
-          testPayload.ph_status === "not_connected"
-            ? null
-            : Number(testPayload.soil_ph),
+        soil_ph: testPayload.ph_status === "not_connected" ? null : Number(testPayload.soil_ph),
         soil_moisture:
-          testPayload.dms_status === "not_connected"
-            ? null
-            : Number(testPayload.soil_moisture),
+          testPayload.dms_status === "not_connected" ? null : Number(testPayload.soil_moisture),
         soil_dms_raw:
-          testPayload.dms_status === "not_connected"
-            ? null
-            : Number(testPayload.soil_dms_raw),
+          testPayload.dms_status === "not_connected" ? null : Number(testPayload.soil_dms_raw),
         soil_temperature:
-          testPayload.temp_status === "not_connected"
-            ? null
-            : Number(testPayload.soil_temperature),
+          testPayload.temp_status === "not_connected" ? null : Number(testPayload.soil_temperature),
         battery_voltage: Number(testPayload.battery_voltage),
         modem_quota_mb:
-          testPayload.modem_quota_mb === ""
-            ? null
-            : Number(testPayload.modem_quota_mb),
+          testPayload.modem_quota_mb === "" ? null : Number(testPayload.modem_quota_mb),
         modem_credit_rp:
-          testPayload.modem_credit_rp === ""
-            ? null
-            : Number(testPayload.modem_credit_rp),
+          testPayload.modem_credit_rp === "" ? null : Number(testPayload.modem_credit_rp),
         sensor_status: {
           ph: testPayload.ph_status,
           dms: testPayload.dms_status,
           temperature: testPayload.temp_status,
         },
-        is_demo: false,
+        is_demo: true,
       };
 
       const res = await fetch("/api/v1/telemetry", {
@@ -102,16 +89,14 @@ export function TelemetryTesterCard({
       const json = await res.json();
       if (res.ok) {
         setTestResult(
-          `Sukses (HTTP 201): Data tersimpan ke PostgreSQL (ID: ${json.data?.id}).`
+          `Sukses (HTTP 201): Data uji terpisah tersimpan ke PostgreSQL (ID: ${json.data?.id}).`
         );
         onTriggerRefresh();
       } else {
         setTestResult(`Gagal: ${json.error || "Unknown error"}`);
       }
     } catch (err: unknown) {
-      setTestResult(
-        `Error: ${err instanceof Error ? err.message : "Network error"}`
-      );
+      setTestResult(`Error: ${err instanceof Error ? err.message : "Network error"}`);
     } finally {
       setSendingTest(false);
     }
@@ -126,8 +111,7 @@ export function TelemetryTesterCard({
         </h3>
       </div>
       <p className="text-xs text-slate-500">
-        Kirim paket telemetri JSON langsung ke database PostgreSQL untuk menguji
-        integrasi perangkat nyata dan evaluasi alarm.
+        Simpan sampel uji terpisah. Status, alarm, dan perintah perangkat tetap utuh.
       </p>
 
       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
@@ -162,9 +146,7 @@ export function TelemetryTesterCard({
             type="number"
             step="0.1"
             value={testPayload.soil_ph}
-            onChange={(e) =>
-              setTestPayload({ ...testPayload, soil_ph: e.target.value })
-            }
+            onChange={(e) => setTestPayload({ ...testPayload, soil_ph: e.target.value })}
             className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
           />
         </div>
@@ -172,9 +154,7 @@ export function TelemetryTesterCard({
           <label className="block font-semibold mb-1">Status pH</label>
           <select
             value={testPayload.ph_status}
-            onChange={(e) =>
-              setTestPayload({ ...testPayload, ph_status: e.target.value })
-            }
+            onChange={(e) => setTestPayload({ ...testPayload, ph_status: e.target.value })}
             className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
           >
             <option value="online">online</option>
@@ -200,9 +180,7 @@ export function TelemetryTesterCard({
           <label className="block font-semibold mb-1">Status DMS</label>
           <select
             value={testPayload.dms_status}
-            onChange={(e) =>
-              setTestPayload({ ...testPayload, dms_status: e.target.value })
-            }
+            onChange={(e) => setTestPayload({ ...testPayload, dms_status: e.target.value })}
             className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
           >
             <option value="online">online</option>
@@ -244,9 +222,7 @@ export function TelemetryTesterCard({
         </div>
 
         <div className="col-span-2">
-          <label className="block font-semibold mb-1">
-            Tegangan Baterai 12V (Volt)
-          </label>
+          <label className="block font-semibold mb-1">Tegangan Baterai 12V (Volt)</label>
           <input
             type="number"
             step="0.1"

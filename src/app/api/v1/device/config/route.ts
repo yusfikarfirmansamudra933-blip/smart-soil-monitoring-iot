@@ -1,8 +1,7 @@
 /**
  * @file device/config/route.ts
  * @description Endpoint `GET` dan `POST /api/v1/device/config`:
- * - `GET` tetap terbuka bagi firmware ESP32-S3 melalui RPC `device_api_get_config_public`
- *   (hanya mengembalikan konfigurasi dan identitas publik tanpa `api_key`/`claim_pin`).
+ * - GET memerlukan API key perangkat atau sesi pemilik.
  * - `POST` wajib terautentikasi sebagai pemilik perangkat atau Owner Admin (`requireDeviceAccess`).
  */
 
@@ -45,34 +44,17 @@ function buildValidatedConfigPayload(
 
   return {
     device_id: deviceId,
-    ...(body.active_crop
-      ? { active_crop: String(body.active_crop).slice(0, 60) }
-      : {}),
-    ...(rawPlantingDate !== undefined
-      ? { planting_date: rawPlantingDate }
-      : {}),
-    ...(hasLat
-      ? { weather_lat: clampNumber(Number(body.weather_lat), -90, 90) }
-      : {}),
-    ...(hasLon
-      ? { weather_lon: clampNumber(Number(body.weather_lon), -180, 180) }
-      : {}),
+    ...(body.active_crop ? { active_crop: String(body.active_crop).slice(0, 60) } : {}),
+    ...(rawPlantingDate !== undefined ? { planting_date: rawPlantingDate } : {}),
+    ...(hasLat ? { weather_lat: clampNumber(Number(body.weather_lat), -90, 90) } : {}),
+    ...(hasLon ? { weather_lon: clampNumber(Number(body.weather_lon), -180, 180) } : {}),
     ...(typeof body.weather_location_name === "string"
       ? {
-          weather_location_name:
-            body.weather_location_name.trim().slice(0, 80) || "Lokasi Kebun",
+          weather_location_name: body.weather_location_name.trim().slice(0, 80) || "Lokasi Kebun",
         }
       : {}),
-    read_interval_sec: clampNumber(
-      Number(body.read_interval_sec ?? 2) || 2,
-      1,
-      86400
-    ),
-    send_interval_sec: clampNumber(
-      Number(body.send_interval_sec ?? 2) || 2,
-      1,
-      86400
-    ),
+    read_interval_sec: clampNumber(Number(body.read_interval_sec ?? 2) || 2, 1, 86400),
+    send_interval_sec: clampNumber(Number(body.send_interval_sec ?? 2) || 2, 1, 86400),
     timezone: String(body.timezone || "Asia/Jakarta"),
     ph_interface_mode: String(body.ph_interface_mode || "pending_datasheet"),
     dms_interface_mode: String(body.dms_interface_mode || "pending_datasheet"),
@@ -82,32 +64,17 @@ function buildValidatedConfigPayload(
     ph_cal_offset: Number(body.ph_cal_offset ?? 0),
     ph_min_alarm: clampNumber(Number(body.ph_min_alarm ?? 5.5), 0, 14),
     ph_max_alarm: clampNumber(Number(body.ph_max_alarm ?? 7.5), 0, 14),
-    moisture_min_alarm: clampNumber(
-      Number(body.moisture_min_alarm ?? 30),
-      0,
-      100
-    ),
-    moisture_max_alarm: clampNumber(
-      Number(body.moisture_max_alarm ?? 80),
-      0,
-      100
-    ),
+    moisture_min_alarm: clampNumber(Number(body.moisture_min_alarm ?? 30), 0, 100),
+    moisture_max_alarm: clampNumber(Number(body.moisture_max_alarm ?? 80), 0, 100),
     temp_min_alarm: clampNumber(Number(body.temp_min_alarm ?? 18), -20, 85),
     temp_max_alarm: clampNumber(Number(body.temp_max_alarm ?? 34), -20, 85),
-    battery_low_alarm: Number(body.battery_low_alarm ?? 11.8),
+    battery_low_alarm: Number(body.battery_low_alarm ?? 10.8),
     modem_quota_min_mb: Math.max(0, Number(body.modem_quota_min_mb ?? 500)),
     modem_credit_min_rp: Math.max(0, Number(body.modem_credit_min_rp ?? 10000)),
     buzzer_enabled: Boolean(body.buzzer_enabled ?? true),
     updated_at: new Date().toISOString(),
   };
 }
-
-interface PublicConfigRpcResult {
-  config?: Record<string, unknown> | null;
-  device?: Record<string, unknown> | null;
-}
-
-// ─── HTTP GET Handler (ESP32-S3 Public Config Lookup) ────────────────────────
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -117,27 +84,41 @@ export async function GET(req: NextRequest) {
     return jsonError("Format device_id tidak valid.", 400);
   }
 
-  const { data: rpcRaw, error } = await supabase.rpc(
-    "device_api_get_config_public",
-    {
+  const key = req.headers.get("x-api-key")?.trim();
+  if (key) {
+    const { data, error } = await supabase.rpc("device_api_get_telemetry_context", {
       p_device_id: deviceId,
-    }
-  );
-
-  if (error) {
-    return jsonError("Failed to load device config", 500, {
-      details: error.message,
+      p_api_key: key,
     });
+    if (error) return jsonError("Konfigurasi tidak tersedia", 503);
+    if (!data?.authorized) return jsonError("Unauthorized", 401);
+    const cfg = { ...DEFAULT_CONFIG, ...data.config };
+    const fields = [
+      "read_interval_sec",
+      "send_interval_sec",
+      "battery_low_alarm",
+      "moisture_min_alarm",
+      "dms_raw_dry",
+      "dms_raw_wet",
+      "modem_quota_min_mb",
+      "modem_credit_min_rp",
+      "buzzer_enabled",
+      "force_power_save",
+    ];
+    return jsonOk({ config: Object.fromEntries(fields.map((k) => [k, cfg[k]])) });
   }
-
-  const rpcData = (rpcRaw || {}) as PublicConfigRpcResult;
-
+  const access = await requireDeviceAccess(req, deviceId);
+  if (!access.ok) return access.response;
+  const { data, error } = await access.userClient
+    .from("soil_device_configs")
+    .select("*")
+    .eq("device_id", deviceId)
+    .maybeSingle();
+  if (error) return jsonError("Gagal memuat konfigurasi", 503);
+  const { name, location, firmware_version } = access.device;
   return jsonOk({
-    config: rpcData.config || { ...DEFAULT_CONFIG, device_id: deviceId },
-    device: rpcData.device || {
-      device_id: deviceId,
-      ...DEFAULT_DEVICE_IDENTITY,
-    },
+    config: data ?? { ...DEFAULT_CONFIG, device_id: deviceId },
+    device: { device_id: deviceId, name, location, firmware_version },
   });
 }
 
@@ -155,27 +136,42 @@ export async function POST(req: NextRequest) {
     const access = await requireDeviceAccess(req, deviceId);
     if (!access.ok) return access.response;
 
+    const candidate = buildValidatedConfigPayload(deviceId, body);
+    if (
+      Object.values(candidate).some(
+        (value) => typeof value === "number" && !Number.isFinite(value)
+      ) ||
+      ["ph", "moisture", "temp"].some(
+        (k) => Number(candidate[k + "_min_alarm"]) >= Number(candidate[k + "_max_alarm"])
+      ) ||
+      candidate.dms_raw_dry === candidate.dms_raw_wet ||
+      !Number.isInteger(candidate.send_interval_sec) ||
+      !Number.isInteger(candidate.read_interval_sec)
+    )
+      return jsonError("Batas atau interval tidak valid", 400);
+    try {
+      new Intl.DateTimeFormat("id-ID", { timeZone: String(candidate.timezone) });
+    } catch {
+      return jsonError("Zona waktu tidak valid", 400);
+    }
     if (body.device_identity && typeof body.device_identity === "object") {
       const identity = body.device_identity as Record<string, unknown>;
-      await access.userClient
+      const { error: identityError } = await access.userClient
         .from("soil_devices")
         .update({
-          name: String(identity.name || DEFAULT_DEVICE_IDENTITY.name).slice(
-            0,
-            80
-          ),
-          location: String(
-            identity.location || DEFAULT_DEVICE_IDENTITY.location
-          ).slice(0, 120),
+          name: String(identity.name || DEFAULT_DEVICE_IDENTITY.name).slice(0, 80),
+          location: String(identity.location || DEFAULT_DEVICE_IDENTITY.location).slice(0, 120),
           firmware_version: String(
-            identity.firmware_version ||
-              DEFAULT_DEVICE_IDENTITY.firmware_version
+            identity.firmware_version || DEFAULT_DEVICE_IDENTITY.firmware_version
           ).slice(0, 40),
         })
-        .eq("device_id", deviceId);
+        .eq("device_id", deviceId)
+        .select("device_id")
+        .single();
+      if (identityError) return jsonError("Identitas gagal disimpan", 500);
     }
 
-    const configPayload = buildValidatedConfigPayload(deviceId, body);
+    const configPayload = candidate;
 
     const { data, error } = await access.userClient
       .from("soil_device_configs")

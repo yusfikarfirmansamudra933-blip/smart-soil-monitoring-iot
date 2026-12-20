@@ -159,11 +159,7 @@ DECLARE
   v_full_name TEXT;
   v_phone_wa TEXT;
 BEGIN
-  v_role := CASE
-    WHEN LOWER(COALESCE(NEW.email, '')) = 'yusfikarfirmansamudra933@gmail.com'
-      THEN 'owner_admin'
-    ELSE 'customer'
-  END;
+  v_role := 'customer';
 
   v_full_name := COALESCE(
     NULLIF(TRIM(NEW.raw_user_meta_data->>'full_name'), ''),
@@ -192,14 +188,7 @@ BEGIN
           ELSE public.soil_user_profiles.role
         END;
 
-  IF v_role = 'owner_admin' THEN
-    PERFORM set_config('soil.trusted_rpc', 'on', true);
-    UPDATE public.soil_devices
-       SET owner_user_id = NEW.id
-     WHERE device_id = 'SOIL-001'
-       AND owner_user_id IS NULL;
-    PERFORM set_config('soil.trusted_rpc', 'off', true);
-  END IF;
+
 
   RETURN NEW;
 END;
@@ -216,34 +205,11 @@ REVOKE ALL ON FUNCTION public.handle_new_soil_user() FROM PUBLIC, anon, authenti
 -- 5. INITIAL OWNER_ADMIN & SOIL-001 BACKFILL
 -- -----------------------------------------------------------------------------
 
-INSERT INTO public.soil_user_profiles (user_id, full_name, phone_wa, role)
-SELECT
-  u.id,
-  COALESCE(
-    NULLIF(TRIM(u.raw_user_meta_data->>'full_name'), ''),
-    NULLIF(TRIM(u.raw_user_meta_data->>'name'), ''),
-    'Owner Admin'
-  ),
-  COALESCE(NULLIF(TRIM(u.raw_user_meta_data->>'phone_wa'), ''), ''),
-  'owner_admin'
-FROM auth.users u
-WHERE LOWER(u.email) = 'yusfikarfirmansamudra933@gmail.com'
-ON CONFLICT (user_id) DO UPDATE
-  SET role = 'owner_admin',
-      full_name = CASE
-        WHEN public.soil_user_profiles.full_name = '' THEN EXCLUDED.full_name
-        ELSE public.soil_user_profiles.full_name
-      END;
-
 DO $$
 DECLARE
   v_owner_id UUID;
 BEGIN
-  SELECT id
-    INTO v_owner_id
-    FROM auth.users
-   WHERE LOWER(email) = 'yusfikarfirmansamudra933@gmail.com'
-   LIMIT 1;
+  SELECT user_id INTO v_owner_id FROM public.soil_user_profiles WHERE role='owner_admin' ORDER BY created_at LIMIT 1;
 
   PERFORM set_config('soil.trusted_rpc', 'on', true);
 
@@ -263,14 +229,14 @@ BEGIN
     'Smart Soil Station #1',
     'Lahan Pertanian Blok A',
     'v3.3.0-esp32s3-realtime',
-    'sk_soil_001_esp32_4g_key_2026',
-    '001001',
+    replace(gen_random_uuid()::text,'-','') || replace(gen_random_uuid()::text,'-',''),
+    NULL,
     v_owner_id,
     'pro',
     NOW() + INTERVAL '3650 days'
   )
   ON CONFLICT (device_id) DO UPDATE
-    SET claim_pin         = COALESCE(public.soil_devices.claim_pin, '001001'),
+    SET claim_pin         = COALESCE(public.soil_devices.claim_pin, NULL),
         subscription_plan = 'pro',
         pro_expires_at    = COALESCE(public.soil_devices.pro_expires_at, NOW() + INTERVAL '3650 days'),
         owner_user_id     = COALESCE(public.soil_devices.owner_user_id, v_owner_id);
@@ -646,44 +612,6 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_reset_soil_ownership(TEXT, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_reset_soil_ownership(TEXT, TEXT) TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.device_api_get_config_public(
-  p_device_id TEXT
-)
-RETURNS JSONB
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-  v_device_id TEXT := TRIM(COALESCE(p_device_id, ''));
-  v_config    JSONB;
-  v_device    JSONB;
-BEGIN
-  SELECT to_jsonb(c.*)
-    INTO v_config
-    FROM public.soil_device_configs c
-   WHERE c.device_id = v_device_id;
-
-  SELECT jsonb_build_object(
-    'device_id', d.device_id,
-    'name', d.name,
-    'location', d.location,
-    'firmware_version', d.firmware_version
-  )
-    INTO v_device
-    FROM public.soil_devices d
-   WHERE d.device_id = v_device_id;
-
-  RETURN jsonb_build_object(
-    'config', v_config,
-    'device', v_device
-  );
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.device_api_get_config_public(TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.device_api_get_config_public(TEXT) TO anon, authenticated;
-
 CREATE OR REPLACE FUNCTION public.device_api_get_telemetry_context(
   p_device_id TEXT,
   p_api_key   TEXT
@@ -705,40 +633,7 @@ BEGIN
     FROM public.soil_devices d
    WHERE d.device_id = v_device_id;
 
-  IF NOT FOUND
-     AND v_device_id = 'SOIL-001'
-     AND v_api_key = 'sk_soil_001_esp32_4g_key_2026' THEN
-    PERFORM set_config('soil.trusted_rpc', 'on', true);
 
-    INSERT INTO public.soil_devices (
-      device_id,
-      name,
-      api_key,
-      claim_pin,
-      subscription_plan,
-      pro_expires_at
-    )
-    VALUES (
-      'SOIL-001',
-      'Smart Soil Station #1',
-      'sk_soil_001_esp32_4g_key_2026',
-      '001001',
-      'pro',
-      NOW() + INTERVAL '3650 days'
-    )
-    ON CONFLICT (device_id) DO NOTHING;
-
-    INSERT INTO public.soil_device_configs (device_id)
-    VALUES ('SOIL-001')
-    ON CONFLICT (device_id) DO NOTHING;
-
-    PERFORM set_config('soil.trusted_rpc', 'off', true);
-
-    SELECT d.api_key
-      INTO v_stored_key
-      FROM public.soil_devices d
-     WHERE d.device_id = v_device_id;
-  END IF;
 
   v_authorized := (v_stored_key IS NOT NULL AND v_api_key <> '' AND v_stored_key = v_api_key);
 

@@ -40,10 +40,8 @@ const BADGE_IDEAL =
   "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30";
 const BADGE_WARNING_AMBER =
   "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30";
-const BADGE_COOL_SKY =
-  "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30";
-const BADGE_HOT_ROSE =
-  "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30";
+const BADGE_COOL_SKY = "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30";
+const BADGE_HOT_ROSE = "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30";
 const BADGE_RAW_INDIGO =
   "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30";
 
@@ -68,14 +66,12 @@ export const PH_INTERFACE_OPTIONS: {
   {
     value: "rs485_modbus",
     label: "RS485 Modbus RTU (MAX485 Transceiver)",
-    description:
-      "Jika datasheet sensor pH tanah mengonfirmasi protokol RS485 Modbus RTU.",
+    description: "Jika datasheet sensor pH tanah mengonfirmasi protokol RS485 Modbus RTU.",
   },
   {
     value: "uart",
     label: "UART Serial TTL",
-    description:
-      "Jika datasheet sensor pH tanah menggunakan komunikasi serial TTL langsung.",
+    description: "Jika datasheet sensor pH tanah menggunakan komunikasi serial TTL langsung.",
   },
 ];
 
@@ -100,14 +96,12 @@ export const DMS_INTERFACE_OPTIONS: {
   {
     value: "digital_gpio",
     label: "Digital Threshold / Pulse Output (GPIO)",
-    description:
-      "Pembacaan sinyal digital atau frekuensi pulsa pada pin GPIO ESP32.",
+    description: "Pembacaan sinyal digital atau frekuensi pulsa pada pin GPIO ESP32.",
   },
   {
     value: "rs485_modbus",
     label: "RS485 Modbus Register",
-    description:
-      "Pembacaan nilai kelembapan DMS melalui register komunikasi industri.",
+    description: "Pembacaan nilai kelembapan DMS melalui register komunikasi industri.",
   },
 ];
 
@@ -267,21 +261,16 @@ export function evaluateTemperatureCategory(
 const BATTERY_3S_MIN_VOLTAGE = 9.6;
 const BATTERY_3S_MAX_VOLTAGE = 12.6;
 const BATTERY_3S_FULL_THRESHOLD = 12.45;
-const SOLAR_CHARGING_HEADROOM_V = 0.5;
 
 /**
  * Mengestimasi kapasitas baterai 3S Li-ion 18650 (9.6V = 0%, 12.6V = 100%).
  * Mengembalikan `null` jika sensor INA226 #2 (`0x41`) belum terhubung / tidak mengirim tegangan.
  */
-export function estimateBatteryPercentage(
-  voltage: number | null
-): number | null {
+export function estimateBatteryPercentage(voltage: number | null): number | null {
   if (voltage === null || Number.isNaN(voltage)) return null;
 
   const pct =
-    ((voltage - BATTERY_3S_MIN_VOLTAGE) /
-      (BATTERY_3S_MAX_VOLTAGE - BATTERY_3S_MIN_VOLTAGE)) *
-    100;
+    ((voltage - BATTERY_3S_MIN_VOLTAGE) / (BATTERY_3S_MAX_VOLTAGE - BATTERY_3S_MIN_VOLTAGE)) * 100;
   return Math.round(Math.max(0, Math.min(100, pct)));
 }
 
@@ -292,23 +281,20 @@ export function estimateBatteryPercentage(
  */
 export function determineChargingStatus(params: {
   esp32Online: boolean;
+  batteryCurrent: number | null;
   batteryVoltage: number | null;
   solarVoltage: number | null;
   batteryLowThreshold: number;
   explicitStatus?: ChargingState | null;
 }): ChargingState {
   if (!params.esp32Online) return "System Offline";
-  if (params.explicitStatus) return params.explicitStatus;
+
   if (params.batteryVoltage === null) return "Not Available";
   if (params.batteryVoltage <= params.batteryLowThreshold) return "Battery Low";
   if (params.batteryVoltage >= BATTERY_3S_FULL_THRESHOLD) return "Battery Full";
 
-  if (
-    params.solarVoltage !== null &&
-    params.solarVoltage > params.batteryVoltage + SOLAR_CHARGING_HEADROOM_V
-  ) {
-    return "Charging";
-  }
-
-  return "Discharging";
+  // Shunt baterai: arus negatif masuk ke baterai.
+  if (params.batteryCurrent == null) return params.explicitStatus ?? "Not Available";
+  if (Math.abs(params.batteryCurrent) <= 0.02) return "Idle";
+  return params.batteryCurrent < 0 ? "Charging" : "Discharging";
 }

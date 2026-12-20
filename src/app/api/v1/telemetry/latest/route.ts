@@ -1,3 +1,4 @@
+import { freshnessMs } from "@/lib/freshness";
 /**
  * @file telemetry/latest/route.ts
  * @description Endpoint `GET /api/v1/telemetry/latest` untuk membaca rekaman
@@ -7,12 +8,7 @@
  */
 
 import { NextRequest } from "next/server";
-import {
-  isTimestampStale,
-  jsonError,
-  jsonOk,
-  resolveDeviceId,
-} from "@/lib/api-utils";
+import { isTimestampStale, jsonError, jsonOk, resolveDeviceId } from "@/lib/api-utils";
 import { requireDeviceAccess } from "@/lib/auth-server";
 
 // ─── HTTP GET Handler ───────────────────────────────────────────────────────
@@ -24,6 +20,12 @@ export async function GET(req: NextRequest) {
 
   const access = await requireDeviceAccess(req, deviceId);
   if (!access.ok) return access.response;
+  const { data: cfg } = await access.userClient
+    .from("soil_device_configs")
+    .select("send_interval_sec")
+    .eq("device_id", deviceId)
+    .maybeSingle();
+  const age = freshnessMs(cfg?.send_interval_sec);
 
   const { data: telemetry, error } = await access.userClient
     .from("soil_telemetry")
@@ -42,8 +44,8 @@ export async function GET(req: NextRequest) {
 
   // Tandai stale (> 30 detik) agar data lama tidak pernah ditampilkan seolah-olah real-time
   const d = access.device;
-  const isTelemetryStale = !telemetry || isTimestampStale(telemetry.ts);
-  const isDeviceStale = isTimestampStale(d.last_seen);
+  const isTelemetryStale = !telemetry || isTimestampStale(telemetry.ts, age);
+  const isDeviceStale = isTimestampStale(d.last_seen, age);
   const isStale = isTelemetryStale || isDeviceStale;
 
   const safeDevice = {

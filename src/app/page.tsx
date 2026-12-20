@@ -1,41 +1,22 @@
 "use client";
 
 /**
- * Orkestrator Utama Aplikasi Commercial SaaS: Smart Soil Monitoring IoT
- * Mengelola siklus autentikasi Supabase, landing page publik, klaim & pemilih stasiun,
- * gerbang fitur Paket Pro, panel Owner Admin, serta telemetri real-time multi-tenant.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { Session } from "@supabase/supabase-js";
-import { Cpu, KeyRound, Loader2, ShieldCheck, Sparkles, Sprout } from "lucide-react";
+import { Cpu, KeyRound, Loader2, ShieldCheck, Sparkles } from "lucide-react";
 
-import {
-  fetchMyProfile,
-  getCurrentSession,
-  onAuthStateChange,
-  signOut,
-} from "@/lib/auth-client";
-import { isDeviceProActive } from "@/lib/commercial-utils";
-import {
-  CustomerDeviceSummary,
-  NavSection,
-  SoilUserProfile,
-  TimeRangeOption,
-} from "@/lib/types";
+import { fetchMyProfile, getCurrentSession, onAuthStateChange, signOut } from "@/lib/auth-client";
+import { CustomerDeviceSummary, NavSection, SoilUserProfile, TimeRangeOption } from "@/lib/types";
 import { useAppEnvironment } from "@/hooks/useAppEnvironment";
 import { useSoilTelemetry } from "@/hooks/useSoilTelemetry";
 import AuthModalOrView from "@/components/auth/AuthModalOrView";
-import { DeviceSwitcherAndClaimModal } from "@/components/commercial/DeviceSwitcherAndClaimModal";
-import { LandingPageView } from "@/components/commercial/LandingPageView";
-import { ProSubscriptionGate } from "@/components/commercial/ProSubscriptionGate";
+import { DeviceSwitcherAndClaimModal } from "@/components/program/DeviceSwitcherAndClaimModal";
+import { LandingPageView } from "@/components/program/LandingPageView";
 import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
-import {
-  AppSidebar,
-  MobileBottomNav,
-  MobileSlideOverMenu,
-} from "@/components/layout/AppSidebar";
+import { AppSidebar, MobileBottomNav, MobileSlideOverMenu } from "@/components/layout/AppSidebar";
 import { AppTopbar } from "@/components/layout/AppTopbar";
 import { SoilMonitoringCards } from "@/components/SoilMonitoringCards";
 
@@ -45,29 +26,22 @@ const AiCropAdvisorView = dynamic(() =>
   import("@/components/AiCropAdvisorView").then((m) => m.AiCropAdvisorView)
 );
 const EnergyMonitoringView = dynamic(() =>
-  import("@/components/EnergyMonitoringView").then(
-    (m) => m.EnergyMonitoringView
-  )
+  import("@/components/EnergyMonitoringView").then((m) => m.EnergyMonitoringView)
 );
 const HistoryAndChartsView = dynamic(() =>
-  import("@/components/HistoryAndChartsView").then(
-    (m) => m.HistoryAndChartsView
-  )
+  import("@/components/HistoryAndChartsView").then((m) => m.HistoryAndChartsView)
 );
-const AlertsView = dynamic(() =>
-  import("@/components/AlertsView").then((m) => m.AlertsView)
-);
+const AlertsView = dynamic(() => import("@/components/AlertsView").then((m) => m.AlertsView));
 const DeviceManagementView = dynamic(() =>
-  import("@/components/DeviceManagementView").then(
-    (m) => m.DeviceManagementView
-  )
-);
-const SettingsView = dynamic(() =>
-  import("@/components/SettingsAndAboutView").then((m) => m.SettingsView)
+  import("@/components/DeviceManagementView").then((m) => m.DeviceManagementView)
 );
 const AboutProjectView = dynamic(() =>
   import("@/components/SettingsAndAboutView").then((m) => m.AboutProjectView)
 );
+const SettingsView = dynamic(() =>
+  import("@/components/SettingsAndAboutView").then((m) => m.SettingsView)
+);
+
 const OwnerAdminView = dynamic(() =>
   import("@/components/admin/OwnerAdminView").then((m) => m.OwnerAdminView)
 );
@@ -89,21 +63,14 @@ export default function SmartSoilMonitoringApp() {
   const [devicesLoaded, setDevicesLoaded] = useState(false);
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalTab, setAuthModalTab] = useState<"login" | "register">(
-    "login"
-  );
+  const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
 
   const activeDeviceIdRef = useRef<string | null>(activeDeviceId);
   activeDeviceIdRef.current = activeDeviceId;
 
   // Environment, Theme & PWA Lifecycle
-  const {
-    darkMode,
-    toggleDarkMode,
-    isBrowserOffline,
-    canInstallPwa,
-    handleInstallPwa,
-  } = useAppEnvironment();
+  const { darkMode, toggleDarkMode, isBrowserOffline, canInstallPwa, handleInstallPwa } =
+    useAppEnvironment();
 
   // ─── Resolve Active Device Based on Role & Owned Devices ──────────────────
 
@@ -123,15 +90,11 @@ export default function SmartSoilMonitoringApp() {
         const current = activeDeviceIdRef.current;
         if (
           current &&
-          (devicesList.length === 0 ||
-            devicesList.some((d) => d.device_id === current))
+          (devicesList.length === 0 || devicesList.some((d) => d.device_id === current))
         ) {
           return current;
         }
-        if (
-          persistedId &&
-          devicesList.some((d) => d.device_id === persistedId)
-        ) {
+        if (persistedId && devicesList.some((d) => d.device_id === persistedId)) {
           return persistedId;
         }
         return devicesList[0]?.device_id || "SOIL-001";
@@ -141,20 +104,14 @@ export default function SmartSoilMonitoringApp() {
       if (devicesList.length === 0) {
         return null;
       }
-      if (
-        preferredId &&
-        devicesList.some((d) => d.device_id === preferredId)
-      ) {
+      if (preferredId && devicesList.some((d) => d.device_id === preferredId)) {
         return preferredId;
       }
       const current = activeDeviceIdRef.current;
       if (current && devicesList.some((d) => d.device_id === current)) {
         return current;
       }
-      if (
-        persistedId &&
-        devicesList.some((d) => d.device_id === persistedId)
-      ) {
+      if (persistedId && devicesList.some((d) => d.device_id === persistedId)) {
         return persistedId;
       }
       return devicesList[0].device_id;
@@ -189,9 +146,7 @@ export default function SmartSoilMonitoringApp() {
             devices?: CustomerDeviceSummary[];
             profile?: SoilUserProfile | null;
           };
-          const fetchedDevices = Array.isArray(json.devices)
-            ? json.devices
-            : [];
+          const fetchedDevices = Array.isArray(json.devices) ? json.devices : [];
           const resolvedProfile = json.profile ?? (await fetchMyProfile());
 
           setProfile(resolvedProfile);
@@ -265,11 +220,7 @@ export default function SmartSoilMonitoringApp() {
         return;
       }
 
-      if (
-        event === "SIGNED_IN" ||
-        event === "TOKEN_REFRESHED" ||
-        event === "USER_UPDATED"
-      ) {
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
         void refreshMyDevices(undefined, nextSession.access_token);
       }
     });
@@ -337,25 +288,7 @@ export default function SmartSoilMonitoringApp() {
     setAuthModalOpen(true);
   }, []);
 
-  // ─── 1. Initial Auth Check Loading State ──────────────────────────────────
-
-  if (!authChecked) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-slate-700 dark:text-slate-200 px-4">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-600/25">
-          <Sprout className="w-6 h-6 text-white" />
-        </div>
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
-          <span>Memeriksa sesi akun Smart Soil IoT...</span>
-        </div>
-      </div>
-    );
-  }
-
-  // ─── 2. Unauthenticated Commercial Landing Page + Auth Modal ──────────────
-
-  if (!session) {
+  if (!authChecked || !session) {
     return (
       <>
         <LandingPageView
@@ -385,15 +318,9 @@ export default function SmartSoilMonitoringApp() {
 
   const userEmail = session.user?.email ?? null;
   const userRole = profile?.role ?? "customer";
-  const activeDeviceSummary =
-    myDevices.find((d) => d.device_id === activeDeviceId) ?? null;
-  const isProActive = isDeviceProActive(activeDeviceSummary, profile?.role);
-  const proExpiresAt = activeDeviceSummary?.pro_expires_at ?? null;
 
   const isCustomerWithoutDevice =
-    devicesLoaded &&
-    userRole !== "owner_admin" &&
-    myDevices.length === 0;
+    devicesLoaded && userRole !== "owner_admin" && myDevices.length === 0;
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-transparent text-slate-900 dark:text-slate-100">
@@ -423,7 +350,6 @@ export default function SmartSoilMonitoringApp() {
           accessToken={session.access_token}
           userEmail={userEmail}
           userRole={userRole}
-          isProActive={isProActive}
           onSelectDevice={handleSelectDevice}
           onClaimSuccess={handleClaimSuccess}
           onSignOut={handleSignOut}
@@ -463,13 +389,27 @@ export default function SmartSoilMonitoringApp() {
             />
           ) : activeNav === "settings" ? (
             <SettingsView
+              deviceId={activeDeviceId}
               darkMode={darkMode}
               onToggleDarkMode={toggleDarkMode}
               canInstallPwa={canInstallPwa}
               onInstallPwa={handleInstallPwa}
             />
           ) : activeNav === "about" ? (
-            <AboutProjectView />
+            <>
+              <LandingPageView
+                darkMode={darkMode}
+                onToggleDarkMode={toggleDarkMode}
+                onOpenAuth={() => setActiveNav("dashboard")}
+                signedIn
+              />
+              <details className="py-5">
+                <summary className="cursor-pointer font-bold mb-4">
+                  Spesifikasi teknis dan panduan perangkat
+                </summary>
+                <AboutProjectView deviceId={activeDeviceId} />
+              </details>
+            </>
           ) : isCustomerWithoutDevice ? (
             /* Welcome & Claim First Station Empty-State for New Customers */
             <div className="max-w-2xl mx-auto my-4 sm:my-8 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-6 text-center">
@@ -480,17 +420,16 @@ export default function SmartSoilMonitoringApp() {
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                   <Sparkles className="w-3.5 h-3.5" />
-                  BONUS PAKET PRO 90 HARI SAAT AKTIVASI
+                  AKSES GRATIS UNTUK SEMUA PENGGUNA
                 </div>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
                   Selamat Datang! Klaim Alat Smart Soil Anda
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-lg mx-auto leading-relaxed">
-                  Akun Anda (<strong>{userEmail}</strong>) belum terhubung dengan
-                  unit stasiun IoT. Siapkan stiker <strong>Device ID</strong>{" "}
-                  (misalnya <code className="font-mono font-bold">SOIL-002</code>)
-                  dan <strong>PIN Aktivasi 6 Digit</strong> yang ada pada unit
-                  perangkat keras Anda.
+                  Akun Anda (<strong>{userEmail}</strong>) belum terhubung dengan unit stasiun IoT.
+                  Siapkan stiker <strong>Device ID</strong> (misalnya{" "}
+                  <code className="font-mono font-bold">SOIL-002</code>) dan{" "}
+                  <strong>PIN Aktivasi 6 Digit</strong> yang ada pada unit perangkat keras Anda.
                 </p>
               </div>
 
@@ -502,8 +441,7 @@ export default function SmartSoilMonitoringApp() {
                       1. Masukkan Device ID &amp; PIN
                     </p>
                     <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                      Klik tombol di bawah untuk menautkan unit ke akun Anda
-                      secara aman.
+                      Klik tombol di bawah untuk menautkan unit ke akun Anda secara aman.
                     </p>
                   </div>
                 </div>
@@ -514,8 +452,8 @@ export default function SmartSoilMonitoringApp() {
                       2. Pantau Sensor Live &amp; AI
                     </p>
                     <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                      Langsung lihat pH, kelembapan, suhu DS18B20, 2× INA226, dan
-                      Asisten AI Agronomi.
+                      Langsung lihat pH, kelembapan, suhu DS18B20, 2× INA226, dan Asisten AI
+                      Agronomi.
                     </p>
                   </div>
                 </div>
@@ -541,37 +479,22 @@ export default function SmartSoilMonitoringApp() {
                   config={config}
                   alerts={activeAlerts}
                   selectedRange={selectedRange}
-                  isProActive={isProActive}
-                  userEmail={userEmail}
-                  proExpiresAt={proExpiresAt}
                   accessToken={session.access_token}
                   onSelectNav={setActiveNav}
                   onSaveConfig={(updated) => handleSaveConfig(updated)}
-                  onToggleDmsCalibrated={(cal) =>
-                    handleSaveConfig({ dms_calibrated: cal })
-                  }
+                  onToggleDmsCalibrated={(cal) => handleSaveConfig({ dms_calibrated: cal })}
                 />
               )}
 
               {activeNav === "ai" && (
-                <ProSubscriptionGate
-                  isProActive={isProActive}
-                  featureName="Asisten AI Agronomi & Dokter Daun"
-                  featureDescription="Konsultasi AI agronomi 24 jam, diagnosis foto daun otomatis, dan auto-kalibrasi target tanaman."
-                  deviceId={activeDeviceId}
-                  userEmail={userEmail}
-                  proExpiresAt={proExpiresAt}
-                  variant="page"
-                >
-                  <AiCropAdvisorView
-                    key={activeDeviceId || "no-device"}
-                    config={config}
-                    latest={activeLatest}
-                    deviceStatus={activeDeviceStatus}
-                    accessToken={session.access_token}
-                    onConfigUpdated={(newCfg) => setConfig(newCfg)}
-                  />
-                </ProSubscriptionGate>
+                <AiCropAdvisorView
+                  key={activeDeviceId || "no-device"}
+                  config={config}
+                  latest={activeLatest}
+                  deviceStatus={activeDeviceStatus}
+                  accessToken={session.access_token}
+                  onConfigUpdated={(newCfg) => setConfig(newCfg)}
+                />
               )}
 
               {activeNav === "soil" && (
@@ -581,9 +504,7 @@ export default function SmartSoilMonitoringApp() {
                   deviceStatus={activeDeviceStatus}
                   config={config}
                   detailedView={true}
-                  onToggleDmsCalibrated={(cal) =>
-                    handleSaveConfig({ dms_calibrated: cal })
-                  }
+                  onToggleDmsCalibrated={(cal) => handleSaveConfig({ dms_calibrated: cal })}
                 />
               )}
 
@@ -598,15 +519,13 @@ export default function SmartSoilMonitoringApp() {
 
               {activeNav === "history" && (
                 <HistoryAndChartsView
-                  history={activeHistory}
+                  key={activeDeviceId}
+                  accessToken={session.access_token}
                   selectedRange={selectedRange}
                   onSelectRange={setSelectedRange}
                   config={config}
                   latest={activeLatest}
                   onRefresh={fetchHardwareData}
-                  isProActive={isProActive}
-                  userEmail={userEmail}
-                  proExpiresAt={proExpiresAt}
                 />
               )}
 

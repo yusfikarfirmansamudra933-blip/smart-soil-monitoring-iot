@@ -38,12 +38,12 @@ export const NAV_ITEMS: NavItemConfig[] = [
   { id: "alerts", label: "Alerts", icon: Bell },
   { id: "device", label: "Device Management", icon: Wrench },
   { id: "settings", label: "Settings", icon: Settings },
-  { id: "about", label: "About Project", icon: Info },
+  { id: "about", label: "Profil Proyek", icon: Info },
 ];
 
 export const ADMIN_NAV_ITEM: NavItemConfig = {
   id: "admin",
-  label: "Owner Admin",
+  label: "Kelola Program",
   icon: ShieldCheck,
 };
 

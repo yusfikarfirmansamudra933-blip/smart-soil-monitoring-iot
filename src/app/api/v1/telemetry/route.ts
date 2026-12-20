@@ -11,7 +11,6 @@ import { NextRequest } from "next/server";
 import {
   extractDeviceApiKey,
   getErrorMessage,
-  isRateLimited,
   isTimestampStale,
   isValidDeviceId,
   jsonError,
@@ -51,6 +50,8 @@ interface TelemetryContextRpcResult {
 
 interface CommitTelemetryRpcResult {
   data?: unknown;
+  limited?: boolean;
+  command?: { id: string; value: string } | null;
 }
 
 // ─── HTTP POST Handler ──────────────────────────────────────────────────────
@@ -63,14 +64,7 @@ export async function POST(req: NextRequest) {
     // 1. Validasi format ID perangkat & pembatas laju (rate limit)
     if (!isValidDeviceId(deviceId)) {
       return jsonError("Bad Request", 400, {
-        message:
-          "Format device_id tidak valid (hanya huruf, angka, '-', '_' maks 32 karakter).",
-      });
-    }
-
-    if (isRateLimited(deviceId)) {
-      return jsonError("Too Many Requests", 429, {
-        message: "Batas pengiriman telemetri terlampaui. Coba lagi sebentar.",
+        message: "Format device_id tidak valid (hanya huruf, angka, '-', '_' maks 32 karakter).",
       });
     }
 
@@ -78,8 +72,7 @@ export async function POST(req: NextRequest) {
     const providedKey = extractDeviceApiKey(req, body.api_key)?.trim() || "";
     if (!providedKey) {
       return jsonError("Unauthorized", 401, {
-        message:
-          "API Key ESP32-S3 wajib disertakan dan valid pada header X-API-Key.",
+        message: "API Key ESP32-S3 wajib disertakan dan valid pada header X-API-Key.",
       });
     }
 
@@ -100,8 +93,7 @@ export async function POST(req: NextRequest) {
     const ctx = (ctxRaw || {}) as TelemetryContextRpcResult;
     if (!ctx.authorized) {
       return jsonError("Unauthorized", 401, {
-        message:
-          "API Key ESP32-S3 wajib disertakan dan valid pada header X-API-Key.",
+        message: "API Key ESP32-S3 wajib disertakan dan valid pada header X-API-Key.",
       });
     }
 
@@ -110,8 +102,7 @@ export async function POST(req: NextRequest) {
       : { ...DEFAULT_CONFIG, device_id: deviceId };
 
     const isOfflineSync =
-      req.headers.get("x-offline-sync") === "1" ||
-      body.is_offline_sync === true;
+      req.headers.get("x-offline-sync") === "1" || body.is_offline_sync === true;
     const hasExplicitValidTs =
       typeof body.timestamp === "string" &&
       body.timestamp.trim().length > 0 &&
@@ -123,8 +114,7 @@ export async function POST(req: NextRequest) {
       return jsonOk(
         {
           status: "ok",
-          message:
-            "Skipped untimestamped offline record to preserve real-time telemetry integrity",
+          message: "Skipped untimestamped offline record to preserve real-time telemetry integrity",
         },
         200
       );
@@ -133,11 +123,14 @@ export async function POST(req: NextRequest) {
     // 3. Normalisasi payload, kalibrasi sensor modular, energi & status buzzer
     const normalized = normalizeTelemetryPayload(body, deviceId);
     const isHistoricalSync =
-      isOfflineSync && isTimestampStale(normalized.ts, 20_000);
-    const finalPh = computeCalibratedPh(normalized, config);
+      isOfflineSync ||
+      normalized.is_demo ||
+      isTimestampStale(normalized.ts, Math.max(30000, config.send_interval_sec * 3000));
+    const finalPh = computeCalibratedPh(normalized, config, Number(body.ph_local_offset ?? 0));
     const finalMoisture = computeCalibratedMoisture(normalized, config);
     const chargingStatus = determineChargingStatus({
       esp32Online: true,
+      batteryCurrent: normalized.battery_current,
       batteryVoltage: normalized.battery_voltage,
       solarVoltage: normalized.solar_voltage,
       batteryLowThreshold: config.battery_low_alarm,
@@ -146,6 +139,7 @@ export async function POST(req: NextRequest) {
     const modemEval = evaluateModemAndBuzzerState(normalized, config);
 
     const telemetryPayload = {
+      sample_id: body.sample_id ?? (isOfflineSync ? normalized.ts : null),
       device_id: deviceId,
       ts: normalized.ts,
       soil_ph: finalPh,
@@ -168,19 +162,16 @@ export async function POST(req: NextRequest) {
       modem_quota_mb: normalized.modem_quota_mb ?? null,
       modem_credit_rp: normalized.modem_credit_rp ?? null,
       buzzer_active: modemEval.effectiveBuzzerActive,
-      edge_moisture_slope_per_hr:
-        normalized.edge_moisture_slope_per_hr ?? null,
+      edge_moisture_slope_per_hr: normalized.edge_moisture_slope_per_hr ?? null,
       edge_hours_to_dryout: normalized.edge_hours_to_dryout ?? null,
       edge_anomaly_status: normalized.edge_anomaly_status ?? null,
       edge_noise_rms_adc: normalized.edge_noise_rms_adc ?? null,
       psram_used_kb:
-        normalized.psram_used_kb !== null &&
-        normalized.psram_used_kb !== undefined
+        normalized.psram_used_kb !== null && normalized.psram_used_kb !== undefined
           ? Math.round(normalized.psram_used_kb)
           : null,
       psram_buffer_samples:
-        normalized.psram_buffer_samples !== null &&
-        normalized.psram_buffer_samples !== undefined
+        normalized.psram_buffer_samples !== null && normalized.psram_buffer_samples !== undefined
           ? Math.round(normalized.psram_buffer_samples)
           : null,
       sensor_status: normalized.sensor_status,
@@ -188,8 +179,7 @@ export async function POST(req: NextRequest) {
     };
 
     const firmwareUpdate =
-      typeof body.firmware_version === "string" &&
-      body.firmware_version.trim().length > 0
+      typeof body.firmware_version === "string" && body.firmware_version.trim().length > 0
         ? { firmware_version: body.firmware_version.trim() }
         : {};
 
@@ -223,11 +213,6 @@ export async function POST(req: NextRequest) {
           modemEval,
         });
 
-    const pendingCommand: string | null = isOfflineSync
-      ? null
-      : config.pending_command || null;
-
-    // 5. Commit telemetri, status device, alerts, dan clear one-shot command secara atomik via RPC
     const { data: commitRaw, error: commitError } = await supabase.rpc(
       "device_api_commit_telemetry",
       {
@@ -236,7 +221,7 @@ export async function POST(req: NextRequest) {
         p_telemetry: telemetryPayload,
         p_device_update: deviceUpdatePayload,
         p_alerts: alertsToInsert,
-        p_clear_pending_command: Boolean(pendingCommand),
+        p_command_ack: isHistoricalSync ? null : body.command_ack || null,
         p_skip_device_update: isHistoricalSync,
       }
     );
@@ -249,6 +234,8 @@ export async function POST(req: NextRequest) {
 
     const commitRes = (commitRaw || {}) as CommitTelemetryRpcResult;
 
+    if (commitRes.limited) return jsonError("Batas pengiriman terlampaui", 429);
+    const pendingCommand = commitRes.command?.value ?? null;
     return jsonOk(
       {
         status: "ok",
@@ -259,6 +246,7 @@ export async function POST(req: NextRequest) {
           modemEval.effectiveBuzzerActive || pendingCommand === "ring_buzzer"
         ),
         remote_command: pendingCommand,
+        command_id: commitRes.command?.id ?? null,
         force_power_save: Boolean(config.force_power_save),
       },
       201

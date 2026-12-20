@@ -8,31 +8,20 @@
 // ─── Sensor & Hardware Interfaces ───────────────────────────────────────────
 
 /** Status koneksi operasional masing-masing modul sensor fisik. */
-export type SensorConnectionState =
-  | "online"
-  | "offline"
-  | "not_connected"
-  | "uncalibrated";
+export type SensorConnectionState = "online" | "offline" | "not_connected" | "uncalibrated";
 
 /** Mode antarmuka komunikasi untuk Driver Sensor Modular pH Tanah. */
-export type PhInterfaceMode =
-  | "pending_datasheet"
-  | "analog_adc"
-  | "rs485_modbus"
-  | "uart";
+export type PhInterfaceMode = "pending_datasheet" | "analog_adc" | "rs485_modbus" | "uart";
 
 /** Mode antarmuka komunikasi untuk Driver Sensor Modular DMS / Kelembapan Tanah. */
-export type DmsInterfaceMode =
-  | "pending_datasheet"
-  | "analog_adc"
-  | "digital_gpio"
-  | "rs485_modbus";
+export type DmsInterfaceMode = "pending_datasheet" | "analog_adc" | "digital_gpio" | "rs485_modbus";
 
 /** Status pengisian daya baterai 3S melalui modul MPPT CN3791 & sensor INA226. */
 export type ChargingState =
   | "Charging"
   | "Battery Full"
   | "Battery Low"
+  | "Idle"
   | "Discharging"
   | "System Offline"
   | "Not Available";
@@ -173,6 +162,7 @@ export type AlertType =
   | "esp32_offline"
   | "sensor_disconnected"
   | "modem_offline"
+  | "modem_quota_low"
   | "modem_credit_low";
 
 /** Rekaman riwayat peringatan (alert) pada tabel `soil_alerts`. */
@@ -208,13 +198,8 @@ export type NavSection =
   | "about"
   | "admin";
 
-// ─── Commercial SaaS Multi-Tenant Auth & Subscription Types ────────────────
-
-/** Peran akun pengguna dalam platform Smart Soil Monitoring SaaS. */
+/** Peran akun pengguna dalam platform Smart Soil Monitoring. */
 export type UserRole = "customer" | "owner_admin";
-
-/** Paket langganan aktif perangkat IoT. */
-export type SubscriptionPlan = "basic" | "pro";
 
 /** Profil pengguna yang tersimpan di tabel `public.soil_user_profiles`. */
 export interface SoilUserProfile {
@@ -225,7 +210,6 @@ export interface SoilUserProfile {
   created_at?: string;
 }
 
-/** Ringkasan perangkat milik pelanggan beserta status langganan PRO. */
 export interface CustomerDeviceSummary {
   device_id: string;
   name: string;
@@ -235,10 +219,6 @@ export interface CustomerDeviceSummary {
   modem_status: "connected" | "disconnected" | "weak_signal";
   last_seen: string | null;
   is_stale: boolean;
-  subscription_plan: SubscriptionPlan;
-  pro_expires_at: string | null;
-  is_pro_active: boolean;
-  days_remaining: number;
 }
 
 /** Ringkasan lengkap perangkat & pemilik untuk konsol Owner Admin. */

@@ -1,3 +1,4 @@
+import { freshnessMs } from "@/lib/freshness";
 /**
  * @file device/status/route.ts
  * @description Endpoint `GET /api/v1/device/status` untuk memeriksa status koneksi
@@ -18,9 +19,15 @@ export async function GET(req: NextRequest) {
 
   const access = await requireDeviceAccess(req, deviceId);
   if (!access.ok) return access.response;
+  const { data: cfg } = await access.userClient
+    .from("soil_device_configs")
+    .select("send_interval_sec")
+    .eq("device_id", deviceId)
+    .maybeSingle();
+  const age = freshnessMs(cfg?.send_interval_sec);
 
   const device = access.device;
-  const isOffline = isTimestampStale(device.last_seen);
+  const isOffline = isTimestampStale(device.last_seen, age);
 
   return jsonOk({
     device_id: device.device_id,
@@ -39,9 +46,5 @@ export async function GET(req: NextRequest) {
     uptime_seconds: device.uptime_seconds,
     last_seen: device.last_seen,
     is_stale: isOffline,
-    subscription_plan: device.subscription_plan,
-    pro_expires_at: device.pro_expires_at,
-    is_pro_active: access.isProActive,
-    days_remaining: access.daysRemaining,
   });
 }

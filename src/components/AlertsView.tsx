@@ -7,13 +7,7 @@
  */
 
 import React, { useState } from "react";
-import {
-  AlertTriangle,
-  Bell,
-  CheckCircle2,
-  Save,
-  Sliders,
-} from "lucide-react";
+import { AlertTriangle, Bell, CheckCircle2, Save, Sliders } from "lucide-react";
 
 import {
   SoilAlertRecord,
@@ -98,8 +92,8 @@ export function AlertsView({
         latest?.soil_moisture !== null && latest?.soil_moisture !== undefined
           ? `${latest.soil_moisture.toFixed(1)}%`
           : latest?.soil_dms_raw !== null && latest?.soil_dms_raw !== undefined
-          ? `Raw: ${latest.soil_dms_raw}`
-          : "Sensor Not Connected",
+            ? `Raw: ${latest.soil_dms_raw}`
+            : "Sensor Not Connected",
     },
     {
       id: "moisture_wet",
@@ -113,8 +107,8 @@ export function AlertsView({
         latest?.soil_moisture !== null && latest?.soil_moisture !== undefined
           ? `${latest.soil_moisture.toFixed(1)}%`
           : latest?.soil_dms_raw !== null && latest?.soil_dms_raw !== undefined
-          ? `Raw: ${latest.soil_dms_raw}`
-          : "Sensor Not Connected",
+            ? `Raw: ${latest.soil_dms_raw}`
+            : "Sensor Not Connected",
     },
     {
       id: "temp_limit",
@@ -126,8 +120,7 @@ export function AlertsView({
         (latest.soil_temperature < form.temp_min_alarm ||
           latest.soil_temperature > form.temp_max_alarm),
       current:
-        latest?.soil_temperature !== null &&
-        latest?.soil_temperature !== undefined
+        latest?.soil_temperature !== null && latest?.soil_temperature !== undefined
           ? `${latest.soil_temperature.toFixed(1)} °C`
           : "Sensor Not Connected",
     },
@@ -140,8 +133,7 @@ export function AlertsView({
         latest?.battery_voltage !== undefined &&
         latest.battery_voltage < form.battery_low_alarm,
       current:
-        latest?.battery_voltage !== null &&
-        latest?.battery_voltage !== undefined
+        latest?.battery_voltage !== null && latest?.battery_voltage !== undefined
           ? `${latest.battery_voltage.toFixed(2)} V`
           : "Not Available",
     },
@@ -181,19 +173,15 @@ export function AlertsView({
           latest?.modem_credit_rp !== undefined &&
           latest.modem_credit_rp < creditMinRp),
       current:
-        latest?.modem_quota_mb !== null &&
-        latest?.modem_quota_mb !== undefined
-          ? `${latest.modem_quota_mb} MB (Rp ${(
-              latest.modem_credit_rp ?? 0
-            ).toLocaleString("id-ID")}) · Buzzer ${
-              latest.buzzer_active ? "ON" : "OFF"
-            }`
-          : latest?.modem_credit_rp !== null &&
-            latest?.modem_credit_rp !== undefined
-          ? `Rp ${latest.modem_credit_rp.toLocaleString("id-ID")} · Buzzer ${
-              latest.buzzer_active ? "ON" : "OFF"
-            }`
-          : "Not Available",
+        latest?.modem_quota_mb !== null && latest?.modem_quota_mb !== undefined
+          ? `${latest.modem_quota_mb} MB (Rp ${(latest.modem_credit_rp ?? 0).toLocaleString(
+              "id-ID"
+            )}) · Buzzer ${latest.buzzer_active ? "ON" : "OFF"}`
+          : latest?.modem_credit_rp !== null && latest?.modem_credit_rp !== undefined
+            ? `Rp ${latest.modem_credit_rp.toLocaleString("id-ID")} · Buzzer ${
+                latest.buzzer_active ? "ON" : "OFF"
+              }`
+            : "Not Available",
     },
   ];
 
@@ -203,8 +191,14 @@ export function AlertsView({
     e.preventDefault();
     setSaving(true);
     setSavedNotice(false);
-    await onSaveThresholds(form);
-    setSaving(false);
+    try {
+      await onSaveThresholds(form);
+    } catch {
+      window.alert("Gagal menyimpan batas alarm.");
+      return;
+    } finally {
+      setSaving(false);
+    }
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 3000);
   };
@@ -218,13 +212,11 @@ export function AlertsView({
             <Bell className="w-6 h-6 text-emerald-500" />
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Matriks Evaluasi Sistem Alarm Otomatis (10 Parameter + Active
-                Buzzer)
+                Matriks Evaluasi Sistem Alarm Otomatis (10 Parameter + Active Buzzer)
               </h2>
               <p className="text-xs text-slate-500">
-                Pemantauan otomatis pH Analog ADC+DMS, Capacitive Soil Moisture,
-                suhu DS18B20, 2× INA226 baterai/panel, ESP32-S3, modem 4G, dan
-                sisa pulsa modem pemicu Active Buzzer
+                Pemantauan otomatis pH Analog ADC+DMS, Capacitive Soil Moisture, suhu DS18B20, 2×
+                INA226 baterai/panel, ESP32-S3, modem 4G, dan sisa pulsa modem pemicu Active Buzzer
               </p>
             </div>
           </div>
@@ -281,8 +273,7 @@ export function AlertsView({
             </h3>
           </div>
           <p className="text-xs text-slate-500">
-            Ubah batas pemicu notifikasi otomatis sesuai jenis tanaman &amp;
-            tanah.
+            Ubah batas pemicu notifikasi otomatis sesuai jenis tanaman &amp; tanah.
           </p>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
@@ -292,9 +283,7 @@ export function AlertsView({
                 type="number"
                 step="0.1"
                 value={form.ph_min_alarm}
-                onChange={(e) =>
-                  setForm({ ...form, ph_min_alarm: Number(e.target.value) })
-                }
+                onChange={(e) => setForm({ ...form, ph_min_alarm: Number(e.target.value) })}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
             </div>
@@ -304,17 +293,13 @@ export function AlertsView({
                 type="number"
                 step="0.1"
                 value={form.ph_max_alarm}
-                onChange={(e) =>
-                  setForm({ ...form, ph_max_alarm: Number(e.target.value) })
-                }
+                onChange={(e) => setForm({ ...form, ph_max_alarm: Number(e.target.value) })}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
             </div>
 
             <div>
-              <label className="block font-semibold mb-1">
-                Moisture Kering (%)
-              </label>
+              <label className="block font-semibold mb-1">Moisture Kering (%)</label>
               <input
                 type="number"
                 step="1"
@@ -329,9 +314,7 @@ export function AlertsView({
               />
             </div>
             <div>
-              <label className="block font-semibold mb-1">
-                Moisture Basah (%)
-              </label>
+              <label className="block font-semibold mb-1">Moisture Basah (%)</label>
               <input
                 type="number"
                 step="1"
@@ -347,38 +330,28 @@ export function AlertsView({
             </div>
 
             <div>
-              <label className="block font-semibold mb-1">
-                Suhu Minimum (°C)
-              </label>
+              <label className="block font-semibold mb-1">Suhu Minimum (°C)</label>
               <input
                 type="number"
                 step="0.5"
                 value={form.temp_min_alarm}
-                onChange={(e) =>
-                  setForm({ ...form, temp_min_alarm: Number(e.target.value) })
-                }
+                onChange={(e) => setForm({ ...form, temp_min_alarm: Number(e.target.value) })}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
             </div>
             <div>
-              <label className="block font-semibold mb-1">
-                Suhu Maksimum (°C)
-              </label>
+              <label className="block font-semibold mb-1">Suhu Maksimum (°C)</label>
               <input
                 type="number"
                 step="0.5"
                 value={form.temp_max_alarm}
-                onChange={(e) =>
-                  setForm({ ...form, temp_max_alarm: Number(e.target.value) })
-                }
+                onChange={(e) => setForm({ ...form, temp_max_alarm: Number(e.target.value) })}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
             </div>
 
             <div className="col-span-2">
-              <label className="block font-semibold mb-1">
-                Batas Baterai Lemah (Volt)
-              </label>
+              <label className="block font-semibold mb-1">Batas Baterai Lemah (Volt)</label>
               <input
                 type="number"
                 step="0.1"
@@ -416,9 +389,7 @@ export function AlertsView({
             <h3 className="font-bold text-base text-slate-900 dark:text-white">
               Riwayat Notifikasi &amp; Kejadian Alarm
             </h3>
-            <span className="text-xs text-slate-500">
-              Total: {alerts.length} notifikasi
-            </span>
+            <span className="text-xs text-slate-500">Total: {alerts.length} notifikasi</span>
           </div>
 
           <div className="space-y-3">
@@ -439,8 +410,8 @@ export function AlertsView({
                           alert.severity === "critical"
                             ? "bg-rose-600 text-white"
                             : alert.severity === "warning"
-                            ? "bg-amber-500 text-slate-950"
-                            : "bg-sky-500 text-white"
+                              ? "bg-amber-500 text-slate-950"
+                              : "bg-sky-500 text-white"
                         }`}
                       >
                         {alert.severity}
@@ -449,19 +420,11 @@ export function AlertsView({
                         {alert.title}
                       </h4>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300">
-                      {alert.message}
-                    </p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">{alert.message}</p>
                     <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400 font-mono">
-                      <span>
-                        Waktu: {new Date(alert.ts).toLocaleString("id-ID")}
-                      </span>
-                      {alert.metric_value && (
-                        <span>Nilai: {alert.metric_value}</span>
-                      )}
-                      {alert.threshold_value && (
-                        <span>Batas: {alert.threshold_value}</span>
-                      )}
+                      <span>Waktu: {new Date(alert.ts).toLocaleString("id-ID")}</span>
+                      {alert.metric_value && <span>Nilai: {alert.metric_value}</span>}
+                      {alert.threshold_value && <span>Batas: {alert.threshold_value}</span>}
                     </div>
                   </div>
 

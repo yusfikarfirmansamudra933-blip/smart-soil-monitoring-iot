@@ -1,6 +1,10 @@
-# Smart Soil Monitoring IoT
+# Smart Soil Plant Monitoring
 
-Aplikasi web profesional bergaya **Industrial IoT** untuk memantau kondisi tanah, energi tenaga surya, dan status pulsa modem secara *real-time* maupun historis menggunakan **ESP32-S3 N16R8**, **2× Sensor Arus & Tegangan DC INA226**, **Solar Charge Controller MPPT CN3791**, **Active Buzzer (Alarm Sisa Pulsa Modem 4G)**, **DS18B20 Waterproof**, **Capacitive Soil Moisture Sensor**, **Sensor pH Tanah Output Analog ADC + DMS**, dan **Modem 4G LTE**.
+Program pengabdian masyarakat siswa XI TOI B SMK Teknik PAL Surabaya. Halaman publik menyediakan simulasi, dokumentasi, panduan dan kontak. Semua fitur dashboard gratis. Masuk dan klaim perangkat dengan PIN untuk mengakses data lahan milik sendiri. Admin dapat menerbitkan profil dari Kelola Program.
+
+> Baca [panduan instalasi, migrasi dan rilis](OPERASI.md) sebelum memperbarui perangkat. Pin dan PCB tetap seperti desain awal. Tinjauan software ini tidak meluluskan rangkaian daya atau PCB untuk produksi.
+
+Aplikasi web untuk memantau kondisi tanah, energi tenaga surya, dan status pulsa modem secara *real-time* maupun historis menggunakan **ESP32-S3 N16R8**, **2× Sensor Arus & Tegangan DC INA226**, **Solar Charge Controller MPPT CN3791**, **Active Buzzer (Alarm Sisa Pulsa Modem 4G)**, **DS18B20 Waterproof**, **Capacitive Soil Moisture Sensor**, **Sensor pH Tanah Output Analog ADC + DMS**, dan **Modem 4G LTE**.
 
 - **Production Web App**: https://smart-soil-monitoring-iot.vercel.app
 - **Default Device ID**: `SOIL-001`

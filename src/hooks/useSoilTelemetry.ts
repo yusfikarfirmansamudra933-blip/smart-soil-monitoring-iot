@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getAuthBrowserClient } from "@/lib/auth-client";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
+import { freshnessMs } from "@/lib/freshness";
 import { DEFAULT_DEVICE_ID } from "@/lib/supabase";
 import {
   NavSection,
@@ -82,16 +83,16 @@ export function useSoilTelemetry({
     ...DEFAULT_CONFIG,
     device_id: targetDeviceId || DEFAULT_DEVICE_ID,
   }));
-  const [liveLatest, setLiveLatest] = useState<SoilTelemetryRecord | null>(
-    null
-  );
+  const [liveLatest, setLiveLatest] = useState<SoilTelemetryRecord | null>(null);
   const [liveHistory, setLiveHistory] = useState<SoilTelemetryRecord[]>([]);
-  const [liveDeviceStatus, setLiveDeviceStatus] = useState<SoilDeviceStatus>(
-    () => createInitialDeviceStatus(targetDeviceId || DEFAULT_DEVICE_ID)
+  const [liveDeviceStatus, setLiveDeviceStatus] = useState<SoilDeviceStatus>(() =>
+    createInitialDeviceStatus(targetDeviceId || DEFAULT_DEVICE_ID)
   );
   const [liveAlerts, setLiveAlerts] = useState<SoilAlertRecord[]>([]);
   const [loadingData, setLoadingData] = useState(false);
 
+  const maxAge = useRef(30000);
+  maxAge.current = freshnessMs(config.send_interval_sec);
   const activeDeviceRef = useRef<string>(targetDeviceId);
   activeDeviceRef.current = targetDeviceId;
 
@@ -100,9 +101,7 @@ export function useSoilTelemetry({
     setLiveLatest(null);
     setLiveHistory([]);
     setLiveAlerts([]);
-    setLiveDeviceStatus(
-      createInitialDeviceStatus(targetDeviceId || DEFAULT_DEVICE_ID)
-    );
+    setLiveDeviceStatus(createInitialDeviceStatus(targetDeviceId || DEFAULT_DEVICE_ID));
     setConfig({
       ...DEFAULT_CONFIG,
       device_id: targetDeviceId || DEFAULT_DEVICE_ID,
@@ -131,29 +130,28 @@ export function useSoilTelemetry({
       const historyLimit = activeNav === "history" ? 200 : 60;
       const encodedId = encodeURIComponent(requestDeviceId);
 
-      const [latestRes, historyRes, statusRes, configRes, alertsRes] =
-        await Promise.all([
-          fetch(`/api/v1/telemetry/latest?device_id=${encodedId}&is_demo=false`, {
-            headers: authHeaders,
-          }),
-          fetch(
-            `/api/v1/telemetry/history?device_id=${encodedId}&range=${selectedRange}&limit=${historyLimit}&is_demo=false`,
-            { headers: authHeaders }
-          ),
-          fetch(`/api/v1/device/status?device_id=${encodedId}`, {
-            headers: authHeaders,
-          }),
-          fetch(`/api/v1/device/config?device_id=${encodedId}`, {
-            headers: authHeaders,
-          }),
-          authClient
-            .from("soil_alerts")
-            .select("*")
-            .eq("device_id", requestDeviceId)
-            .eq("is_demo", false)
-            .order("ts", { ascending: false })
-            .limit(20),
-        ]);
+      const [latestRes, historyRes, statusRes, configRes, alertsRes] = await Promise.all([
+        fetch(`/api/v1/telemetry/latest?device_id=${encodedId}&is_demo=false`, {
+          headers: authHeaders,
+        }),
+        fetch(
+          `/api/v1/telemetry/history?device_id=${encodedId}&range=${selectedRange}&limit=${historyLimit}&is_demo=false`,
+          { headers: authHeaders }
+        ),
+        fetch(`/api/v1/device/status?device_id=${encodedId}`, {
+          headers: authHeaders,
+        }),
+        fetch(`/api/v1/device/config?device_id=${encodedId}`, {
+          headers: authHeaders,
+        }),
+        authClient
+          .from("soil_alerts")
+          .select("*")
+          .eq("device_id", requestDeviceId)
+          .eq("is_demo", false)
+          .order("ts", { ascending: false })
+          .limit(20),
+      ]);
 
       // Ignore stale responses if the user switched devices while fetching
       if (activeDeviceRef.current !== requestDeviceId) {
@@ -163,7 +161,7 @@ export function useSoilTelemetry({
       if (latestRes.ok) {
         const latestJson = await latestRes.json();
         const row = latestJson.telemetry as SoilTelemetryRecord | null;
-        if (!latestJson.is_stale && row && !isClientTimestampStale(row.ts)) {
+        if (!latestJson.is_stale && row) {
           setLiveLatest(row);
         } else {
           setLiveLatest(null);
@@ -233,7 +231,7 @@ export function useSoilTelemetry({
           if (
             !newRow.is_demo &&
             newRow.device_id === targetDeviceId &&
-            !isClientTimestampStale(newRow.ts)
+            !isClientTimestampStale(newRow.ts, maxAge.current)
           ) {
             lastRealtimeMs = Date.now();
             setLiveLatest(newRow);
@@ -244,12 +242,9 @@ export function useSoilTelemetry({
               modem_status: "connected",
               last_seen: newRow.ts,
               is_stale: false,
-              sensor_ph_status:
-                newRow.sensor_status?.ph || prev.sensor_ph_status,
-              sensor_dms_status:
-                newRow.sensor_status?.dms || prev.sensor_dms_status,
-              sensor_temp_status:
-                newRow.sensor_status?.temperature || prev.sensor_temp_status,
+              sensor_ph_status: newRow.sensor_status?.ph || prev.sensor_ph_status,
+              sensor_dms_status: newRow.sensor_status?.dms || prev.sensor_dms_status,
+              sensor_temp_status: newRow.sensor_status?.temperature || prev.sensor_temp_status,
               modem_quota_mb: newRow.modem_quota_mb ?? prev.modem_quota_mb,
               modem_credit_rp: newRow.modem_credit_rp ?? prev.modem_credit_rp,
               buzzer_active: newRow.buzzer_active ?? prev.buzzer_active,
@@ -269,9 +264,8 @@ export function useSoilTelemetry({
           const d = payload.new as Partial<SoilDeviceStatus>;
           if (d.device_id === targetDeviceId) {
             setLiveDeviceStatus((prev) => {
-              const nextLastSeen =
-                d.last_seen !== undefined ? d.last_seen : prev.last_seen;
-              const stale = isClientTimestampStale(nextLastSeen);
+              const nextLastSeen = d.last_seen !== undefined ? d.last_seen : prev.last_seen;
+              const stale = isClientTimestampStale(nextLastSeen, maxAge.current);
               return {
                 ...prev,
                 ...(d.name !== undefined ? { name: d.name } : {}),
@@ -279,21 +273,13 @@ export function useSoilTelemetry({
                 ...(d.firmware_version !== undefined
                   ? { firmware_version: d.firmware_version }
                   : {}),
-                esp32_status: stale
-                  ? "offline"
-                  : (d.esp32_status ?? prev.esp32_status),
-                modem_status: stale
-                  ? "disconnected"
-                  : (d.modem_status ?? prev.modem_status),
+                esp32_status: stale ? "offline" : (d.esp32_status ?? prev.esp32_status),
+                modem_status: stale ? "disconnected" : (d.modem_status ?? prev.modem_status),
                 ...(d.signal_rssi !== undefined
                   ? { signal_rssi: stale ? null : d.signal_rssi }
                   : {}),
-                ...(d.modem_quota_mb !== undefined
-                  ? { modem_quota_mb: d.modem_quota_mb }
-                  : {}),
-                ...(d.modem_credit_rp !== undefined
-                  ? { modem_credit_rp: d.modem_credit_rp }
-                  : {}),
+                ...(d.modem_quota_mb !== undefined ? { modem_quota_mb: d.modem_quota_mb } : {}),
+                ...(d.modem_credit_rp !== undefined ? { modem_credit_rp: d.modem_credit_rp } : {}),
                 ...(d.buzzer_active !== undefined
                   ? { buzzer_active: stale ? false : d.buzzer_active }
                   : {}),
@@ -306,9 +292,7 @@ export function useSoilTelemetry({
                 ...(d.sensor_temp_status !== undefined
                   ? { sensor_temp_status: d.sensor_temp_status }
                   : {}),
-                ...(d.uptime_seconds !== undefined
-                  ? { uptime_seconds: d.uptime_seconds }
-                  : {}),
+                ...(d.uptime_seconds !== undefined ? { uptime_seconds: d.uptime_seconds } : {}),
                 last_seen: nextLastSeen,
                 is_stale: stale,
               };
@@ -344,14 +328,9 @@ export function useSoilTelemetry({
         },
         (payload) => {
           const updatedAlert = payload.new as SoilAlertRecord;
-          if (
-            !updatedAlert.is_demo &&
-            updatedAlert.device_id === targetDeviceId
-          ) {
+          if (!updatedAlert.is_demo && updatedAlert.device_id === targetDeviceId) {
             setLiveAlerts((prev) =>
-              prev.map((item) =>
-                item.id === updatedAlert.id ? updatedAlert : item
-              )
+              prev.map((item) => (item.id === updatedAlert.id ? updatedAlert : item))
             );
           }
         }
@@ -360,25 +339,19 @@ export function useSoilTelemetry({
 
     // Fallback ringan hanya jika tab aktif & WebSocket belum menerima paket > 4 detik
     const fallbackTimer = setInterval(async () => {
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState !== "visible"
-      ) {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
         return;
       }
       if (Date.now() - lastRealtimeMs < 4000) return;
 
       try {
         const encodedId = encodeURIComponent(targetDeviceId);
-        const res = await fetch(
-          `/api/v1/telemetry/latest?device_id=${encodedId}&is_demo=false`,
-          {
-            cache: "no-store",
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-          }
-        );
+        const res = await fetch(`/api/v1/telemetry/latest?device_id=${encodedId}&is_demo=false`, {
+          cache: "no-store",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        });
         if (!res.ok) return;
         const json = await res.json();
         if (activeDeviceRef.current !== targetDeviceId) return;
@@ -387,7 +360,7 @@ export function useSoilTelemetry({
         const isStale =
           Boolean(json.is_stale) ||
           !latestRow ||
-          isClientTimestampStale(latestRow.ts);
+          isClientTimestampStale(latestRow.ts, maxAge.current);
 
         if (isStale || !latestRow) {
           setLiveLatest((prev) => (prev === null ? prev : null));
@@ -413,9 +386,7 @@ export function useSoilTelemetry({
         setLiveLatest((prev) => {
           if (prev?.ts === latestRow.ts) return prev;
           setLiveHistory((h) =>
-            h[h.length - 1]?.ts === latestRow.ts
-              ? h
-              : [...h.slice(-119), latestRow]
+            h[h.length - 1]?.ts === latestRow.ts ? h : [...h.slice(-119), latestRow]
           );
           return latestRow;
         });
@@ -425,19 +396,28 @@ export function useSoilTelemetry({
           modem_status: "connected",
           last_seen: latestRow.ts,
           is_stale: false,
-          sensor_ph_status:
-            latestRow.sensor_status?.ph || prev.sensor_ph_status,
-          sensor_dms_status:
-            latestRow.sensor_status?.dms || prev.sensor_dms_status,
-          sensor_temp_status:
-            latestRow.sensor_status?.temperature || prev.sensor_temp_status,
+          sensor_ph_status: latestRow.sensor_status?.ph || prev.sensor_ph_status,
+          sensor_dms_status: latestRow.sensor_status?.dms || prev.sensor_dms_status,
+          sensor_temp_status: latestRow.sensor_status?.temperature || prev.sensor_temp_status,
         }));
       } catch {
         // Abaikan jika jaringan sementara offline
       }
     }, 3500);
 
+    const alertTimer = setInterval(async () => {
+      if (document.hidden) return;
+      const { data } = await authClient
+        .from("soil_alerts")
+        .select("*")
+        .eq("device_id", targetDeviceId)
+        .eq("is_demo", false)
+        .order("ts", { ascending: false })
+        .limit(20);
+      if (data && activeDeviceRef.current === targetDeviceId) setLiveAlerts(data);
+    }, 30000);
     return () => {
+      clearInterval(alertTimer);
       clearInterval(fallbackTimer);
       authClient.removeChannel(channel);
     };
@@ -446,14 +426,10 @@ export function useSoilTelemetry({
   // ─── Actions & Mutations ──────────────────────────────────────────────────
 
   const handleSaveConfig = useCallback(
-    async (
-      updated: Partial<SoilDeviceConfig>,
-      identity?: DeviceIdentityInput
-    ) => {
+    async (updated: Partial<SoilDeviceConfig>, identity?: DeviceIdentityInput) => {
       if (!accessToken || !targetDeviceId) return;
       const merged = { ...config, ...updated, device_id: targetDeviceId };
-      setConfig(merged);
-      await fetch("/api/v1/device/config", {
+      const response = await fetch("/api/v1/device/config", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -465,6 +441,11 @@ export function useSoilTelemetry({
           device_identity: identity,
         }),
       });
+      const result = await response.json();
+      if (!response.ok || !result.config)
+        throw new Error(result.error || "Gagal menyimpan konfigurasi");
+      if (activeDeviceRef.current !== targetDeviceId) return;
+      setConfig(result.config);
       await fetchHardwareData();
     },
     [config, fetchHardwareData, targetDeviceId, accessToken]
@@ -474,11 +455,17 @@ export function useSoilTelemetry({
     async (id: number) => {
       if (!accessToken || !targetDeviceId) return;
       const authClient = getAuthBrowserClient();
-      await authClient
+      const { error } = await authClient
         .from("soil_alerts")
         .update({ acknowledged: true })
         .eq("id", id)
-        .eq("device_id", targetDeviceId);
+        .eq("device_id", targetDeviceId)
+        .select("id")
+        .single();
+      if (error) {
+        window.alert("Konfirmasi alarm gagal. Silakan coba lagi.");
+        return;
+      }
       await fetchHardwareData();
     },
     [fetchHardwareData, targetDeviceId, accessToken]
@@ -490,14 +477,12 @@ export function useSoilTelemetry({
     liveDeviceStatus.esp32_status === "online" &&
     !liveDeviceStatus.is_stale &&
     liveLatest !== null &&
-    !isClientTimestampStale(liveLatest.ts);
+    !isClientTimestampStale(liveLatest.ts, maxAge.current);
   const activeLatest = isCurrentlyFresh ? liveLatest : null;
   const activeHistory = liveHistory;
   const activeDeviceStatus = liveDeviceStatus;
   const activeAlerts = liveAlerts;
-  const unacknowledgedCount = activeAlerts.filter(
-    (a) => !a.acknowledged
-  ).length;
+  const unacknowledgedCount = activeAlerts.filter((a) => !a.acknowledged).length;
 
   return {
     config,

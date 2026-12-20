@@ -44,14 +44,12 @@ export function formatLiveSensorContext(
       : "Sensor Not Connected";
 
   const moistureText =
-    latest.soil_moisture !== null &&
-    latest.sensor_status?.dms !== "not_connected"
+    latest.soil_moisture !== null && latest.sensor_status?.dms !== "not_connected"
       ? `${latest.soil_moisture}%`
       : "Sensor Not Connected";
 
   const tempText =
-    latest.soil_temperature !== null &&
-    latest.sensor_status?.temperature !== "not_connected"
+    latest.soil_temperature !== null && latest.sensor_status?.temperature !== "not_connected"
       ? `${latest.soil_temperature}°C`
       : "Sensor Not Connected";
 
@@ -99,6 +97,14 @@ export function extractAiDecisionJson(raw: string): AiStructuredDecision | null 
       return null;
     }
 
+    if (
+      parsed.should_update_crop &&
+      (!String(parsed.crop_name ?? "").trim() ||
+        ["ph_min", "ph_max", "moisture_min", "moisture_max", "temp_min", "temp_max"].some(
+          (k) => !Number.isFinite(parsed[k])
+        ))
+    )
+      return null;
     return {
       should_update_crop: parsed.should_update_crop,
       crop_name: String(parsed.crop_name || "Umum"),
@@ -216,17 +222,11 @@ export function buildClampedCropConfigUpdate(
   decision: AiStructuredDecision
 ): SoilDeviceConfig {
   const phMin = Number(clampNumber(decision.ph_min, 3.5, 8.5).toFixed(1));
-  const phMax = Number(
-    clampNumber(Math.max(phMin + 0.3, decision.ph_max), 3.8, 9.0).toFixed(1)
-  );
+  const phMax = Number(clampNumber(Math.max(phMin + 0.3, decision.ph_max), 3.8, 9.0).toFixed(1));
   const moistMin = Math.round(clampNumber(decision.moisture_min, 15, 90));
-  const moistMax = Math.round(
-    clampNumber(Math.max(moistMin + 5, decision.moisture_max), 20, 98)
-  );
+  const moistMax = Math.round(clampNumber(Math.max(moistMin + 5, decision.moisture_max), 20, 98));
   const tempMin = Number(clampNumber(decision.temp_min, 10, 35).toFixed(1));
-  const tempMax = Number(
-    clampNumber(Math.max(tempMin + 2, decision.temp_max), 12, 40).toFixed(1)
-  );
+  const tempMax = Number(clampNumber(Math.max(tempMin + 2, decision.temp_max), 12, 40).toFixed(1));
   const cropLabel = String(decision.crop_name || "Tanaman Kustom").slice(0, 60);
 
   return {

@@ -19,10 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 
-import {
-  determineChargingStatus,
-  estimateBatteryPercentage,
-} from "@/lib/sensor-drivers";
+import { determineChargingStatus, estimateBatteryPercentage } from "@/lib/sensor-drivers";
 import {
   NavSection,
   SoilAlertRecord,
@@ -32,7 +29,6 @@ import {
   TimeRangeOption,
 } from "@/lib/types";
 import { SoilMonitoringCards } from "@/components/SoilMonitoringCards";
-import { ProSubscriptionGate } from "@/components/commercial/ProSubscriptionGate";
 import { exportTelemetryToPdf } from "@/components/history/historyExportUtils";
 import { CropCalendarHstCard } from "@/components/dashboard/CropCalendarHstCard";
 import { EdgeAiPredictorCard } from "@/components/dashboard/EdgeAiPredictorCard";
@@ -48,9 +44,6 @@ interface DashboardOverviewProps {
   config: SoilDeviceConfig;
   alerts: SoilAlertRecord[];
   selectedRange?: TimeRangeOption;
-  isProActive?: boolean;
-  userEmail?: string | null;
-  proExpiresAt?: string | null;
   accessToken?: string | null;
   onSelectNav: (nav: NavSection) => void;
   onSaveConfig: (updated: Partial<SoilDeviceConfig>) => Promise<void> | void;
@@ -66,9 +59,6 @@ export function DashboardOverview({
   config,
   alerts,
   selectedRange = "24h",
-  isProActive = true,
-  userEmail = null,
-  proExpiresAt = null,
   accessToken = null,
   onSelectNav,
   onSaveConfig,
@@ -76,21 +66,18 @@ export function DashboardOverview({
 }: DashboardOverviewProps) {
   // ─── Derived Energy & Modem Buzzer Metrics ────────────────────────────────
 
-  const batteryPct = estimateBatteryPercentage(
-    latest?.battery_voltage ?? null
-  );
+  const batteryPct = estimateBatteryPercentage(latest?.battery_voltage ?? null);
   const chargingStatus = determineChargingStatus({
     esp32Online: deviceStatus.esp32_status === "online",
+    batteryCurrent: latest?.battery_current ?? null,
     batteryVoltage: latest?.battery_voltage ?? null,
     solarVoltage: latest?.solar_voltage ?? null,
     batteryLowThreshold: config.battery_low_alarm,
     explicitStatus: latest?.charging_status,
   });
 
-  const modemQuotaMb =
-    latest?.modem_quota_mb ?? deviceStatus.modem_quota_mb ?? null;
-  const modemCreditRp =
-    latest?.modem_credit_rp ?? deviceStatus.modem_credit_rp ?? null;
+  const modemQuotaMb = latest?.modem_quota_mb ?? deviceStatus.modem_quota_mb ?? null;
+  const modemCreditRp = latest?.modem_credit_rp ?? deviceStatus.modem_credit_rp ?? null;
   const quotaMinMb = config.modem_quota_min_mb ?? 500;
   const creditMinRp = config.modem_credit_min_rp ?? 10000;
   const isModemQuotaLow =
@@ -98,8 +85,8 @@ export function DashboardOverview({
     (modemCreditRp !== null && modemCreditRp < creditMinRp);
   const isBuzzerRinging = Boolean(
     latest?.buzzer_active ??
-      deviceStatus.buzzer_active ??
-      (config.buzzer_enabled !== false && isModemQuotaLow)
+    deviceStatus.buzzer_active ??
+    (config.buzzer_enabled !== false && isModemQuotaLow)
   );
 
   return (
@@ -114,10 +101,9 @@ export function DashboardOverview({
                 Perangkat Keras ESP32 Belum Terhubung / Offline
               </h4>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Sesuai ketentuan sistem, data lama tidak ditampilkan
-                seolah-olah real-time dan sensor yang belum terintegrasi
-                menampilkan status <strong>Sensor Not Connected</strong>. Anda
-                dapat menguji pengiriman data pada menu{" "}
+                Sesuai ketentuan sistem, data lama tidak ditampilkan seolah-olah real-time dan
+                sensor yang belum terintegrasi menampilkan status{" "}
+                <strong>Sensor Not Connected</strong>. Anda dapat menguji pengiriman data pada menu{" "}
                 <strong>Device Management</strong>.
               </p>
             </div>
@@ -146,12 +132,8 @@ export function DashboardOverview({
             <Cpu className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] text-slate-500 block">
-              Status ESP32
-            </span>
-            <span className="font-extrabold text-xs uppercase">
-              {deviceStatus.esp32_status}
-            </span>
+            <span className="text-[11px] text-slate-500 block">Status ESP32</span>
+            <span className="font-extrabold text-xs uppercase">{deviceStatus.esp32_status}</span>
           </div>
         </div>
 
@@ -167,9 +149,7 @@ export function DashboardOverview({
             <Radio className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] text-slate-500 block">
-              Koneksi Modem 4G
-            </span>
+            <span className="text-[11px] text-slate-500 block">Koneksi Modem 4G</span>
             <span className="font-extrabold text-xs uppercase">
               {deviceStatus.modem_status === "connected"
                 ? deviceStatus.signal_rssi !== null
@@ -186,9 +166,7 @@ export function DashboardOverview({
             <Clock className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] text-slate-500 block">
-              Data Terakhir Diterima
-            </span>
+            <span className="text-[11px] text-slate-500 block">Data Terakhir Diterima</span>
             <span className="font-bold text-xs">
               {latest?.ts
                 ? new Date(latest.ts).toLocaleTimeString("id-ID", {
@@ -207,12 +185,9 @@ export function DashboardOverview({
             <BatteryCharging className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] text-slate-500 block">
-              Baterai 3S Li-ion
-            </span>
+            <span className="text-[11px] text-slate-500 block">Baterai 3S Li-ion</span>
             <span className="font-extrabold text-xs">
-              {latest?.battery_voltage !== null &&
-              latest?.battery_voltage !== undefined
+              {latest?.battery_voltage !== null && latest?.battery_voltage !== undefined
                 ? `${latest.battery_voltage.toFixed(2)}V (${batteryPct ?? 0}%)`
                 : "Not Available"}
             </span>
@@ -225,9 +200,7 @@ export function DashboardOverview({
             <Sun className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] text-slate-500 block">
-              CN3791 &amp; 2× INA226
-            </span>
+            <span className="text-[11px] text-slate-500 block">CN3791 &amp; 2× INA226</span>
             <span className="font-extrabold text-xs">{chargingStatus}</span>
           </div>
         </div>
@@ -253,18 +226,14 @@ export function DashboardOverview({
             <Bell className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] text-slate-500 block">
-              Sisa Kuota Modem 4G
-            </span>
+            <span className="text-[11px] text-slate-500 block">Sisa Kuota Modem 4G</span>
             <span
               className={`font-extrabold text-xs ${
                 isBuzzerRinging ? "text-rose-600 dark:text-rose-400" : ""
               }`}
             >
               {modemQuotaMb !== null
-                ? `${modemQuotaMb} MB · ${
-                    isBuzzerRinging ? "BUZZER ON" : "AMAN"
-                  }`
+                ? `${modemQuotaMb} MB · ${isBuzzerRinging ? "BUZZER ON" : "AMAN"}`
                 : "Not Available"}
             </span>
           </div>
@@ -276,12 +245,9 @@ export function DashboardOverview({
             <Thermometer className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] text-slate-500 block">
-              Suhu Hardware
-            </span>
+            <span className="text-[11px] text-slate-500 block">Suhu Hardware</span>
             <span className="font-extrabold text-xs">
-              {latest?.hardware_temperature !== null &&
-              latest?.hardware_temperature !== undefined
+              {latest?.hardware_temperature !== null && latest?.hardware_temperature !== undefined
                 ? `${latest.hardware_temperature.toFixed(1)} °C`
                 : "Not Available"}
             </span>
@@ -299,23 +265,13 @@ export function DashboardOverview({
       />
 
       {/* ─── ESP32-S3 On-Device Edge AI (Core 0 + 8MB OPI PSRAM) ──────────── */}
-      <ProSubscriptionGate
-        isProActive={isProActive}
-        featureName="Kartu Edge AI PSRAM"
-        featureDescription="Analisis laju penguapan air tanah, prediksi waktu kekeringan, dan deteksi anomali kabel probe dari Core 0 + 8MB OPI PSRAM."
-        deviceId={deviceStatus.device_id}
-        userEmail={userEmail}
-        proExpiresAt={proExpiresAt}
-        variant="card"
-      >
-        <EdgeAiPredictorCard
-          latest={latest}
-          history={history}
-          deviceStatus={deviceStatus}
-          config={config}
-          accessToken={accessToken}
-        />
-      </ProSubscriptionGate>
+      <EdgeAiPredictorCard
+        latest={latest}
+        history={history}
+        deviceStatus={deviceStatus}
+        config={config}
+        accessToken={accessToken}
+      />
 
       {/* ─── Soil Health Score (0-100) + Local Weather & Smart Irrigation ─── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -323,8 +279,6 @@ export function DashboardOverview({
           latest={latest}
           deviceStatus={deviceStatus}
           config={config}
-          isProActive={isProActive}
-          userEmail={userEmail}
           onPrintReport={() =>
             exportTelemetryToPdf([...history].reverse(), selectedRange, {
               config,
@@ -343,22 +297,12 @@ export function DashboardOverview({
       </div>
 
       {/* ─── Crop Calendar (HST Counter) & Fertilizer Schedule Reminder ───── */}
-      <ProSubscriptionGate
-        isProActive={isProActive}
-        featureName="Kalender Tanam HST & Jadwal Pupuk"
-        featureDescription="Pelacakan Hari Setelah Tanam (HST), fase pertumbuhan komoditas, dan pengingat pemupukan/dolomit otomatis."
-        deviceId={deviceStatus.device_id}
-        userEmail={userEmail}
-        proExpiresAt={proExpiresAt}
-        variant="card"
-      >
-        <CropCalendarHstCard
-          config={config}
-          latest={latest}
-          deviceStatus={deviceStatus}
-          onSavePlantingDate={(planting_date) => onSaveConfig({ planting_date })}
-        />
-      </ProSubscriptionGate>
+      <CropCalendarHstCard
+        config={config}
+        latest={latest}
+        deviceStatus={deviceStatus}
+        onSavePlantingDate={(planting_date) => onSaveConfig({ planting_date })}
+      />
 
       {/* ─── Quick Summary Row: Energy + Recent Alerts ────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -380,8 +324,7 @@ export function DashboardOverview({
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
               <span className="text-slate-500 block">Tegangan Baterai</span>
               <span className="font-extrabold text-sm">
-                {latest?.battery_voltage !== null &&
-                latest?.battery_voltage !== undefined
+                {latest?.battery_voltage !== null && latest?.battery_voltage !== undefined
                   ? `${latest.battery_voltage.toFixed(2)} V`
                   : "Not Available"}
               </span>
@@ -389,17 +332,14 @@ export function DashboardOverview({
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
               <span className="text-slate-500 block">Panel Surya (10Wp)</span>
               <span className="font-extrabold text-sm">
-                {latest?.solar_voltage !== null &&
-                latest?.solar_voltage !== undefined
+                {latest?.solar_voltage !== null && latest?.solar_voltage !== undefined
                   ? `${latest.solar_voltage.toFixed(1)} V`
                   : "Not Available"}
               </span>
             </div>
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
               <span className="text-slate-500 block">Status Daya</span>
-              <span className="font-extrabold text-sm text-emerald-500">
-                {chargingStatus}
-              </span>
+              <span className="font-extrabold text-sm text-emerald-500">{chargingStatus}</span>
             </div>
           </div>
         </div>
@@ -425,9 +365,7 @@ export function DashboardOverview({
                   key={al.id}
                   className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs"
                 >
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {al.title}
-                  </span>
+                  <span className="font-bold text-slate-900 dark:text-white">{al.title}</span>
                   <span className="font-mono text-[11px] text-emerald-500 shrink-0 ml-2">
                     {al.metric_value}
                   </span>

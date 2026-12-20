@@ -6,6 +6,7 @@
  * analisis foto daun, auto-kalibrasi profil tanaman, dan integrasi sensor tanah live.
  */
 
+import Image from "next/image";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Bot,
@@ -22,11 +23,7 @@ import {
 } from "lucide-react";
 
 import { LeafColorMetrics } from "@/lib/agronomy-expert";
-import {
-  SoilDeviceConfig,
-  SoilDeviceStatus,
-  SoilTelemetryRecord,
-} from "@/lib/types";
+import { SoilDeviceConfig, SoilDeviceStatus, SoilTelemetryRecord } from "@/lib/types";
 import { CropTargetSummaryHeader } from "@/components/ai/CropTargetSummaryHeader";
 import {
   analyzeAndCompressLeafImage,
@@ -57,10 +54,7 @@ function renderFormattedText(raw: string) {
       <p key={i} className={line.trim() === "" ? "h-2" : "leading-relaxed"}>
         {parts.map((part, idx) =>
           part.startsWith("**") && part.endsWith("**") ? (
-            <strong
-              key={idx}
-              className="font-bold text-slate-900 dark:text-white"
-            >
+            <strong key={idx} className="font-bold text-slate-900 dark:text-white">
               {part.slice(2, -2)}
             </strong>
           ) : (
@@ -89,6 +83,7 @@ export function AiCropAdvisorView({
         "Halo! Saya **Asisten AI & Dokter Daun** Anda (aktif penuh tanpa API Key).\n- **Ketik / Bicara (Mikrofon):** Sebutkan tanaman, tanya pupuk, hama, atau penyakit.\n- **Kamera Daun:** Unggah/potret foto daun tanaman sakit untuk didiagnosis bersama data sensor tanah *live*!",
     },
   ]);
+  const [localOnly, setLocalOnly] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(false);
@@ -127,8 +122,7 @@ export function AiCropAdvisorView({
     const photoSnap = pendingPhoto;
     if ((!rawText && !photoSnap) || sending) return;
 
-    const displayContent =
-      rawText || "Tolong periksa kondisi daun tanaman saya pada foto ini.";
+    const displayContent = rawText || "Tolong periksa kondisi daun tanaman saya pada foto ini.";
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -156,6 +150,7 @@ export function AiCropAdvisorView({
         body: JSON.stringify({
           device_id: deviceStatus.device_id || config.device_id,
           message: displayContent,
+          local_only: localOnly,
           image_base64: photoSnap?.dataUrl || null,
           leaf_metrics: photoSnap?.metrics || null,
           history: messages.slice(-4).map((m) => ({
@@ -171,6 +166,38 @@ export function AiCropAdvisorView({
       }
 
       let appliedSummary: ChatMessage["appliedCrop"] | undefined;
+      let outcome = "";
+      if (data.proposal) {
+        const p = data.proposal;
+        const describe = (c: SoilDeviceConfig) =>
+          [
+            c.active_crop,
+            "pH " + c.ph_min_alarm + "–" + c.ph_max_alarm,
+            "kelembapan " + c.moisture_min_alarm + "–" + c.moisture_max_alarm + "%",
+            "suhu " + c.temp_min_alarm + "–" + c.temp_max_alarm + "°C",
+          ].join(", ");
+        if (
+          window.confirm(
+            "Terapkan batas alarm baru?\nSaat ini: " + describe(config) + "\nUsulan: " + describe(p)
+          )
+        ) {
+          const saved = await fetch("/api/v1/ai/chat", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              action: "apply",
+              device_id: config.device_id,
+              proposal: p,
+              version: data.version,
+            }),
+          });
+          const result = await saved.json();
+          if (!saved.ok || !result.appliedConfig)
+            throw new Error(result.error || "Target belum tersimpan");
+          data.appliedConfig = result.appliedConfig;
+          outcome = "Target baru tersimpan.";
+        } else outcome = "Usulan tidak diterapkan. Pengaturan tetap.";
+      }
       if (data.appliedConfig) {
         onConfigUpdated(data.appliedConfig as SoilDeviceConfig);
         appliedSummary = {
@@ -184,7 +211,11 @@ export function AiCropAdvisorView({
         };
       }
 
-      const replyText = String(data.reply || "");
+      const source =
+        data.engine === "agronomy-expert-engine"
+          ? "Pakar lokal" + (photoSnap ? " · perkiraan warna daun" : "")
+          : "AI cloud";
+      const replyText = [source, String(data.reply || ""), outcome].filter(Boolean).join("\n\n");
       setMessages((prev) => [
         ...prev,
         {
@@ -265,9 +296,7 @@ export function AiCropAdvisorView({
     rec.start();
   };
 
-  const handlePhotoSelected = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -275,20 +304,14 @@ export function AiCropAdvisorView({
       const processed = await analyzeAndCompressLeafImage(file);
       setPendingPhoto(processed);
     } catch (err: unknown) {
-      alert(
-        err instanceof Error ? err.message : "Gagal memproses foto daun."
-      );
+      alert(err instanceof Error ? err.message : "Gagal memproses foto daun.");
     }
   };
 
   const handleToggleAutoSpeak = () => {
     const next = !autoSpeak;
     setAutoSpeak(next);
-    if (
-      !next &&
-      typeof window !== "undefined" &&
-      "speechSynthesis" in window
-    ) {
+    if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
   };
@@ -297,16 +320,14 @@ export function AiCropAdvisorView({
 
   const espOnline = deviceStatus.esp32_status === "online";
   const livePh =
-    espOnline && latest?.sensor_status?.ph !== "not_connected"
-      ? latest?.soil_ph ?? null
-      : null;
+    espOnline && latest?.sensor_status?.ph !== "not_connected" ? (latest?.soil_ph ?? null) : null;
   const liveMoist =
     espOnline && latest?.sensor_status?.dms !== "not_connected"
-      ? latest?.soil_moisture ?? null
+      ? (latest?.soil_moisture ?? null)
       : null;
   const liveTemp =
     espOnline && latest?.sensor_status?.temperature !== "not_connected"
-      ? latest?.soil_temperature ?? null
+      ? (latest?.soil_temperature ?? null)
       : null;
 
   return (
@@ -366,9 +387,7 @@ export function AiCropAdvisorView({
           {messages.map((msg) => (
             <div
               key={msg.id}
-              className={`flex ${
-                msg.role === "user" ? "justify-end" : "justify-start"
-              }`}
+              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
             >
               <div
                 className={`max-w-[88%] sm:max-w-[78%] rounded-2xl px-4 py-3 text-xs sm:text-sm space-y-2.5 ${
@@ -395,7 +414,10 @@ export function AiCropAdvisorView({
                 )}
 
                 {msg.imagePreview && (
-                  <img
+                  <Image
+                    unoptimized
+                    width={192}
+                    height={192}
                     src={msg.imagePreview}
                     alt="Foto daun tanaman"
                     className="rounded-xl max-h-48 w-auto object-cover border border-white/20"
@@ -403,9 +425,7 @@ export function AiCropAdvisorView({
                 )}
 
                 <div className="space-y-1">
-                  {msg.role === "assistant"
-                    ? renderFormattedText(msg.content)
-                    : msg.content}
+                  {msg.role === "assistant" ? renderFormattedText(msg.content) : msg.content}
                 </div>
 
                 {msg.appliedCrop && (
@@ -419,12 +439,10 @@ export function AiCropAdvisorView({
                         pH: {msg.appliedCrop.phMin}–{msg.appliedCrop.phMax}
                       </div>
                       <div>
-                        Moisture: {msg.appliedCrop.moistureMin}–
-                        {msg.appliedCrop.moistureMax}%
+                        Moisture: {msg.appliedCrop.moistureMin}–{msg.appliedCrop.moistureMax}%
                       </div>
                       <div>
-                        Suhu: {msg.appliedCrop.tempMin}–
-                        {msg.appliedCrop.tempMax}°C
+                        Suhu: {msg.appliedCrop.tempMin}–{msg.appliedCrop.tempMax}°C
                       </div>
                     </div>
                   </div>
@@ -448,7 +466,10 @@ export function AiCropAdvisorView({
         {pendingPhoto && (
           <div className="px-4 py-2 bg-emerald-950/20 border-t border-emerald-500/30 flex items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2.5">
-              <img
+              <Image
+                unoptimized
+                width={192}
+                height={192}
                 src={pendingPhoto.dataUrl}
                 alt="Preview daun"
                 className="w-10 h-10 rounded-lg object-cover border border-emerald-500/40"
@@ -476,6 +497,15 @@ export function AiCropAdvisorView({
         )}
 
         {/* Input Form with Camera + Voice Mic + Send */}
+        <label className="text-xs">
+          <input
+            type="checkbox"
+            checked={localOnly}
+            onChange={(e) => setLocalOnly(e.target.checked)}
+          />{" "}
+          Hanya pakar lokal. Jika tidak dicentang, pesan, konteks sensor dan foto dikirim ke
+          Pollinations.
+        </label>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -512,11 +542,7 @@ export function AiCropAdvisorView({
             }`}
             title="Bicara dengan Suara Bahasa Indonesia"
           >
-            {isListening ? (
-              <MicOff className="w-4 h-4" />
-            ) : (
-              <Mic className="w-4 h-4" />
-            )}
+            {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
           </button>
 
           <input

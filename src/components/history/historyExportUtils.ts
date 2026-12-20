@@ -5,10 +5,7 @@
  */
 
 import { DEFAULT_CONFIG } from "@/lib/default-config";
-import {
-  computeCropHstSchedule,
-  computeSoilHealthScore,
-} from "@/lib/soil-health-and-hst";
+import { computeCropHstSchedule, computeSoilHealthScore } from "@/lib/soil-health-and-hst";
 import {
   SoilDeviceConfig,
   SoilDeviceStatus,
@@ -75,9 +72,7 @@ function summarizeNumericSeries(
   decimals = 2,
   unit = ""
 ): { min: string; avg: string; max: string; avgNum: number | null } {
-  const valid = values.filter(
-    (v): v is number => typeof v === "number" && !Number.isNaN(v)
-  );
+  const valid = values.filter((v): v is number => typeof v === "number" && !Number.isNaN(v));
   if (valid.length === 0) {
     return { min: "N/A", avg: "N/A", max: "N/A", avgNum: null };
   }
@@ -95,10 +90,7 @@ function summarizeNumericSeries(
 
 // ─── Export Handlers ────────────────────────────────────────────────────────
 
-export function exportTelemetryToCsv(
-  records: SoilTelemetryRecord[],
-  selectedRange: TimeRangeOption
-): void {
+export function csvPage(records: SoilTelemetryRecord[], first: boolean) {
   const headers = [
     "Timestamp",
     "Device ID",
@@ -131,20 +123,21 @@ export function exportTelemetryToCsv(
     sanitizeCsvCell(r.sensor_status?.temperature ?? ""),
   ]);
 
-  const csvContent =
-    "data:text/csv;charset=utf-8," +
-    [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-  const encodedUri = encodeURI(csvContent);
+  return (
+    (first ? headers.join(",") + "\r\n" : "") +
+    rows.map((row) => row.join(",")).join("\r\n") +
+    "\r\n"
+  );
+}
+export function exportTelemetryToCsv(parts: BlobPart[], selectedRange: TimeRangeOption) {
+  const encodedUri = URL.createObjectURL(new Blob(parts, { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.setAttribute("href", encodedUri);
-  link.setAttribute(
-    "download",
-    `smart-soil-telemetry-LIVE-${selectedRange}.csv`
-  );
+  link.setAttribute("download", `smart-soil-telemetry-LIVE-${selectedRange}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(encodedUri), 60000);
 }
 
 /**
@@ -238,10 +231,7 @@ export function exportTelemetryToPdf(
     recommendations.push(
       `Rata-rata kelembapan tanah (${moistStats.avg}) tergolong kering (< ${cfg.moisture_min_alarm.toFixed(0)}%). Tingkatkan frekuensi penyiraman pagi/sore.`
     );
-  } else if (
-    moistStats.avgNum !== null &&
-    moistStats.avgNum > cfg.moisture_max_alarm
-  ) {
+  } else if (moistStats.avgNum !== null && moistStats.avgNum > cfg.moisture_max_alarm) {
     recommendations.push(
       `Rata-rata kelembapan tanah (${moistStats.avg}) melebihi batas atas (${cfg.moisture_max_alarm.toFixed(0)}%). Periksa saluran drainase bedengan.`
     );
@@ -260,7 +250,7 @@ export function exportTelemetryToPdf(
   }
 
   const rowsHtml = records
-    .slice(0, 45)
+
     .map(
       (r) => `
         <tr>
@@ -274,20 +264,12 @@ export function exportTelemetryToPdf(
                 : "Not Connected"
           }</td>
           <td>${
-            r.soil_temperature !== null
-              ? r.soil_temperature.toFixed(1) + " °C"
-              : "Not Connected"
+            r.soil_temperature !== null ? r.soil_temperature.toFixed(1) + " °C" : "Not Connected"
           }</td>
           <td>${
-            r.battery_voltage !== null
-              ? r.battery_voltage.toFixed(2) + " V"
-              : "Not Available"
+            r.battery_voltage !== null ? r.battery_voltage.toFixed(2) + " V" : "Not Available"
           }</td>
-          <td>${
-            r.solar_voltage !== null
-              ? r.solar_voltage.toFixed(1) + " V"
-              : "Not Available"
-          }</td>
+          <td>${r.solar_voltage !== null ? r.solar_voltage.toFixed(1) + " V" : "Not Available"}</td>
         </tr>`
     )
     .join("");
@@ -323,7 +305,7 @@ export function exportTelemetryToPdf(
           .footer { margin-top: 18px; border-top: 1px solid #e2e8f0; padding-top: 8px; font-size: 10px; color: #64748b; display: flex; justify-content: space-between; }
         </style>
       </head>
-      <body>
+      <body><p>Ringkasan rentang lengkap berdasarkan rata-rata per interval. Gunakan CSV untuk semua sampel mentah.</p>
         <div class="header">
           <div style="display:flex;align-items:center;gap:12px;">
             <img src="/logo-smk-teknik-pal.png" alt="Logo SMK Teknik PAL Surabaya" style="width:52px;height:52px;object-fit:contain;flex-shrink:0;" />
@@ -354,7 +336,7 @@ export function exportTelemetryToPdf(
           </div>
           <div class="kpi-card">
             <span class="kpi-label">Rentang &amp; Jumlah Sampel</span>
-            <span class="kpi-val">${records.length} Rekaman</span>
+            <span class="kpi-val">${records.length} Interval</span>
             <span class="kpi-sub">Periode Filter: ${escapeHtml(selectedRange.toUpperCase())}</span>
           </div>
           <div class="kpi-card">
@@ -414,7 +396,7 @@ export function exportTelemetryToPdf(
           </ul>
         </div>
 
-        <h2>3. Lampiran Log Pengukuran Terbaru (Maks. 45 Baris Terakhir)</h2>
+        <h2>3. Lampiran rata-rata seluruh interval</h2>
         <table>
           <thead>
             <tr>

@@ -5,7 +5,7 @@
  * Bagian khusus di dalam OwnerAdminView untuk:
  * 1. Mengatur & menguji notifikasi WhatsApp otomatis ke Admin (087851347355)
  *    ketika ada orang mendaftar akun gratis di web (mendukung CallMeBot Gratis & Fonnte).
- * 2. Menampilkan tabel seluruh pendaftar akun gratis (Calon Pembeli / Leads)
+ * 2. Menampilkan tabel seluruh pendaftar akun gratis
  *    beserta Nama, Nomor WA, Email, dan tombol 1-klik Sapa/Follow-Up via WhatsApp.
  */
 
@@ -27,7 +27,7 @@ import {
   Users,
 } from "lucide-react";
 
-import { normalizeWhatsappNumber } from "@/lib/commercial-utils";
+import { normalizeWhatsappNumber } from "@/lib/contact";
 import type {
   AdminWaSettings,
   RegisteredLeadSummary,
@@ -39,8 +39,7 @@ interface AdminWaAndLeadsSectionProps {
 }
 
 const CALLMEBOT_ACTIVATE_WA_URL =
-  "https://wa.me/34644519523?text=" +
-  encodeURIComponent("I allow callmebot to send me messages");
+  "https://wa.me/34644519523?text=" + encodeURIComponent("I allow callmebot to send me messages");
 
 function buildLeadFollowUpWaUrl(fullName: string, phoneWa: string): string | null {
   const norm = normalizeWhatsappNumber(phoneWa);
@@ -54,9 +53,7 @@ function buildLeadFollowUpWaUrl(fullName: string, phoneWa: string): string | nul
   return `https://wa.me/${norm}?text=${encodeURIComponent(text)}`;
 }
 
-export function AdminWaAndLeadsSection({
-  accessToken,
-}: AdminWaAndLeadsSectionProps) {
+export function AdminWaAndLeadsSection({ accessToken }: AdminWaAndLeadsSectionProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -84,7 +81,7 @@ export function AdminWaAndLeadsSection({
       });
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || "Gagal memuat data notifikasi WA & Leads.");
+        throw new Error(json.error || "Gagal memuat data notifikasi WA dan peserta.");
       }
       const s = json.settings as AdminWaSettings;
       setWaEnabled(Boolean(s.wa_enabled));
@@ -95,10 +92,7 @@ export function AdminWaAndLeadsSection({
     } catch (err: unknown) {
       setFeedback({
         type: "error",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Gagal memuat pengaturan WhatsApp.",
+        message: err instanceof Error ? err.message : "Gagal memuat pengaturan WhatsApp.",
       });
     } finally {
       setLoading(false);
@@ -134,15 +128,11 @@ export function AdminWaAndLeadsSection({
       });
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(
-          json.error || "Gagal menyimpan/menguji notifikasi WhatsApp."
-        );
+        throw new Error(json.error || "Gagal menyimpan/menguji notifikasi WhatsApp.");
       }
       setFeedback({
         type: "success",
-        message:
-          json.message ||
-          "Pengaturan notifikasi WhatsApp berhasil diperbarui.",
+        message: json.message || "Pengaturan notifikasi WhatsApp berhasil diperbarui.",
       });
     } catch (err: unknown) {
       setFeedback({
@@ -187,9 +177,8 @@ export function AdminWaAndLeadsSection({
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Setiap ada pengunjung mendaftar akun gratis, WA Anda otomatis
-                menerima Nama, Nomor WA Pendaftar (beserta link chat balik), dan
-                Email.
+                Setiap ada pengunjung mendaftar akun gratis, WA Anda otomatis menerima Nama, Nomor
+                WA Pendaftar (beserta link chat balik), dan Email.
               </p>
             </div>
           </div>
@@ -209,7 +198,7 @@ export function AdminWaAndLeadsSection({
         {waProvider === "callmebot" ? (
           <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-3.5 text-xs space-y-2">
             <div className="font-bold text-emerald-800 dark:text-emerald-300">
-              Cara Dapat API Key CallMeBot Gratis (Hanya 1 Kali, Rp 0 Selamanya):
+              Cara Dapat API Key CallMeBot Gratis (Hanya 1 Kali, ikuti ketentuan penyedia):
             </div>
             <ol className="list-decimal list-inside space-y-1 text-slate-700 dark:text-slate-300">
               <li>
@@ -223,12 +212,10 @@ export function AdminWaAndLeadsSection({
                   Minta API Key CallMeBot via WA
                   <ExternalLink className="w-3 h-3" />
                 </a>{" "}
-                dari HP nomor <strong>087851347355</strong> lalu kirim pesan
-                tersebut.
+                dari HP nomor <strong>087851347355</strong> lalu kirim pesan tersebut.
               </li>
               <li>
-                Tunggu ~10 detik, bot akan membalas dengan angka{" "}
-                <strong>APIKey</strong> Anda.
+                Tunggu ~10 detik, bot akan membalas dengan angka <strong>APIKey</strong> Anda.
               </li>
               <li>
                 Masukkan angka APIKey tersebut pada kolom di bawah, lalu klik{" "}
@@ -247,8 +234,8 @@ export function AdminWaAndLeadsSection({
             >
               fonnte.com
             </a>
-            , hubungkan perangkat WhatsApp pengirim Anda, lalu salin{" "}
-            <strong>Device Token</strong> ke kolom API Key/Token di bawah.
+            , hubungkan perangkat WhatsApp pengirim Anda, lalu salin <strong>Device Token</strong>{" "}
+            ke kolom API Key/Token di bawah.
           </div>
         )}
 
@@ -277,16 +264,10 @@ export function AdminWaAndLeadsSection({
             </label>
             <select
               value={waProvider}
-              onChange={(e) =>
-                setWaProvider(
-                  e.target.value === "fonnte" ? "fonnte" : "callmebot"
-                )
-              }
+              onChange={(e) => setWaProvider(e.target.value === "fonnte" ? "fonnte" : "callmebot")}
               className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold"
             >
-              <option value="callmebot">
-                CallMeBot (100% Gratis Pribadi)
-              </option>
+              <option value="callmebot">CallMeBot (100% Gratis Pribadi)</option>
               <option value="fonnte">Fonnte (WA Gateway Indonesia)</option>
             </select>
           </div>
@@ -309,9 +290,7 @@ export function AdminWaAndLeadsSection({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {waProvider === "fonnte"
-                ? "Device Token Fonnte"
-                : "API Key CallMeBot"}
+              {waProvider === "fonnte" ? "Device Token Fonnte" : "API Key CallMeBot"}
             </label>
             <div className="relative">
               <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -319,11 +298,7 @@ export function AdminWaAndLeadsSection({
                 type={showKey ? "text" : "password"}
                 value={waApiKey}
                 onChange={(e) => setWaApiKey(e.target.value)}
-                placeholder={
-                  waProvider === "fonnte"
-                    ? "Tempel Token Fonnte..."
-                    : "Contoh: 1234567"
-                }
+                placeholder={waProvider === "fonnte" ? "Tempel Token Fonnte..." : "Contoh: 1234567"}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-9 py-2 text-xs font-mono"
               />
               <button
@@ -332,11 +307,7 @@ export function AdminWaAndLeadsSection({
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 aria-label="Tampilkan API Key"
               >
-                {showKey ? (
-                  <EyeOff className="w-3.5 h-3.5" />
-                ) : (
-                  <Eye className="w-3.5 h-3.5" />
-                )}
+                {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
             </div>
           </div>
@@ -373,7 +344,7 @@ export function AdminWaAndLeadsSection({
         </div>
       </section>
 
-      {/* ─── 2. Tabel Daftar Pendaftar Akun Gratis (Calon Pembeli / Leads) ── */}
+      {/* ─── 2. Tabel Daftar Pendaftar Akun Gratis ── */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -382,11 +353,11 @@ export function AdminWaAndLeadsSection({
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Daftar Pendaftar Akun Gratis (Calon Pembeli / Leads)
+                Daftar Pendaftar Akun Gratis
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Total {customerLeads.length} pendaftar pelanggan • Klik tombol
-                hijau untuk langsung menyapa calon pembeli via WhatsApp
+                Total {customerLeads.length} pendaftar • Klik tombol hijau untuk langsung menyapa
+                peserta via WhatsApp
               </p>
             </div>
           </div>
@@ -397,9 +368,7 @@ export function AdminWaAndLeadsSection({
             onClick={() => void loadData()}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 hover:border-sky-500 text-slate-600 dark:text-slate-300 transition"
           >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
-            />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             Segarkan Daftar
           </button>
         </div>
@@ -411,9 +380,8 @@ export function AdminWaAndLeadsSection({
           </div>
         ) : customerLeads.length === 0 ? (
           <div className="p-6 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 text-center text-xs text-slate-500">
-            Belum ada pelanggan eksternal yang mendaftar akun gratis. Begitu ada
-            pendaftar baru, nama dan nomor WhatsApp mereka otomatis muncul di
-            sini dan dikirim ke WA Anda.
+            Belum ada peserta eksternal yang mendaftar akun gratis. Begitu ada pendaftar baru, nama
+            dan nomor WhatsApp mereka otomatis muncul di sini dan dikirim ke WA Anda.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -425,17 +393,12 @@ export function AdminWaAndLeadsSection({
                   <th className="py-2.5 px-3 font-bold">Email Akun</th>
                   <th className="py-2.5 px-3 font-bold">Status Alat</th>
                   <th className="py-2.5 px-3 font-bold">Waktu Daftar</th>
-                  <th className="py-2.5 pl-3 font-bold text-right">
-                    Aksi Follow-Up
-                  </th>
+                  <th className="py-2.5 pl-3 font-bold text-right">Aksi Follow-Up</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {customerLeads.map((lead) => {
-                  const waUrl = buildLeadFollowUpWaUrl(
-                    lead.full_name,
-                    lead.phone_wa
-                  );
+                  const waUrl = buildLeadFollowUpWaUrl(lead.full_name, lead.phone_wa);
                   return (
                     <tr key={lead.user_id}>
                       <td className="py-3 pr-3 font-bold text-slate-900 dark:text-white">
@@ -444,17 +407,15 @@ export function AdminWaAndLeadsSection({
                       <td className="py-3 px-3 font-mono text-slate-700 dark:text-slate-300">
                         {lead.phone_wa || "—"}
                       </td>
-                      <td className="py-3 px-3 text-slate-600 dark:text-slate-400">
-                        {lead.email}
-                      </td>
+                      <td className="py-3 px-3 text-slate-600 dark:text-slate-400">{lead.email}</td>
                       <td className="py-3 px-3">
                         {lead.claimed_devices_count > 0 ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                            Sudah Beli ({lead.claimed_devices_count} Alat)
+                            Terhubung ({lead.claimed_devices_count} Alat)
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                            Akun Gratis (Prospek Baru)
+                            Belum memiliki alat
                           </span>
                         )}
                       </td>
@@ -479,9 +440,7 @@ export function AdminWaAndLeadsSection({
                             Sapa via WA
                           </a>
                         ) : (
-                          <span className="text-slate-400 text-[11px]">
-                            No. WA kosong
-                          </span>
+                          <span className="text-slate-400 text-[11px]">No. WA kosong</span>
                         )}
                       </td>
                     </tr>

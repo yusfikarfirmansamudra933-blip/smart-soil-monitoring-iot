@@ -7,24 +7,17 @@
  * Tanpa mode publik (khusus dashboard pemilik).
  */
 
-import React, { useMemo, useState } from "react";
-import { Activity, CheckCircle2, FileText, Lock, ShieldAlert } from "lucide-react";
+import React, { useMemo } from "react";
+import { Activity, CheckCircle2, FileText, ShieldAlert } from "lucide-react";
 
 import { computeSoilHealthScore, HealthSubStatus } from "@/lib/soil-health-and-hst";
-import {
-  SoilDeviceConfig,
-  SoilDeviceStatus,
-  SoilTelemetryRecord,
-} from "@/lib/types";
-import { ProSubscriptionGate } from "@/components/commercial/ProSubscriptionGate";
+import { SoilDeviceConfig, SoilDeviceStatus, SoilTelemetryRecord } from "@/lib/types";
 
 interface SoilHealthScoreCardProps {
   latest: SoilTelemetryRecord | null;
   deviceStatus: SoilDeviceStatus;
   config: SoilDeviceConfig;
   onPrintReport: () => void;
-  isProActive?: boolean;
-  userEmail?: string | null;
 }
 
 function getBadgeStyle(status: HealthSubStatus): string {
@@ -62,11 +55,7 @@ export function SoilHealthScoreCard({
   deviceStatus,
   config,
   onPrintReport,
-  isProActive = true,
-  userEmail = null,
 }: SoilHealthScoreCardProps) {
-  const [showPdfGate, setShowPdfGate] = useState(false);
-
   const health = useMemo(
     () => computeSoilHealthScore({ latest, deviceStatus, config }),
     [latest, deviceStatus, config]
@@ -89,10 +78,6 @@ export function SoilHealthScoreCard({
             : "#64748b";
 
   const handlePrintClick = () => {
-    if (isProActive === false) {
-      setShowPdfGate((prev) => !prev);
-      return;
-    }
     onPrintReport();
   };
 
@@ -120,38 +105,13 @@ export function SoilHealthScoreCard({
         <button
           type="button"
           onClick={handlePrintClick}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white transition ${
-            isProActive === false
-              ? "bg-amber-600 hover:bg-amber-500"
-              : "bg-slate-900 hover:bg-emerald-600 dark:bg-slate-800 dark:hover:bg-emerald-600"
-          }`}
-          title={
-            isProActive === false
-              ? "Cetak Laporan PDF tersedia pada Paket Pro"
-              : "Cetak atau Simpan Laporan Kesehatan Lahan (PDF)"
-          }
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white transition ${"bg-slate-900 hover:bg-emerald-600 dark:bg-slate-800 dark:hover:bg-emerald-600"}`}
+          title={"Cetak atau Simpan Laporan Kesehatan Lahan (PDF)"}
         >
-          {isProActive === false ? (
-            <Lock className="w-3.5 h-3.5" />
-          ) : (
-            <FileText className="w-3.5 h-3.5" />
-          )}
+          <FileText className="w-3.5 h-3.5" />
           Cetak Laporan PDF
         </button>
       </div>
-
-      {isProActive === false && showPdfGate && (
-        <ProSubscriptionGate
-          isProActive={false}
-          featureName="Cetak Laporan Kesehatan PDF"
-          featureDescription="Laporan PDF A4 lengkap dengan skor kesehatan lahan, statistik sensor, dan rekomendasi agronomi tersedia di Paket Pro."
-          deviceId={deviceStatus.device_id}
-          userEmail={userEmail}
-          variant="inline"
-        >
-          <span />
-        </ProSubscriptionGate>
-      )}
 
       {/* Gauge + Summary */}
       <div className="flex flex-col sm:flex-row items-center gap-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl p-4 border border-slate-100 dark:border-slate-800">
@@ -183,9 +143,7 @@ export function SoilHealthScoreCard({
             <span className="text-2xl font-extrabold text-slate-900 dark:text-white leading-none">
               {health.overallScore !== null ? health.overallScore : "—"}
             </span>
-            <span className="text-[10px] font-semibold text-slate-500 mt-0.5">
-              / 100
-            </span>
+            <span className="text-[10px] font-semibold text-slate-500 mt-0.5">/ 100</span>
           </div>
         </div>
 

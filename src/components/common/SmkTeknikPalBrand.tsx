@@ -8,6 +8,7 @@
  * `pill`, `sidebar`, `auth`, dan `card`.
  */
 
+import Image from "next/image";
 import React, { useState } from "react";
 import { Award, ExternalLink, MapPin, Wrench } from "lucide-react";
 
@@ -16,11 +17,9 @@ export const SCHOOL_IDENTITY = {
   departmentShort: "TOI",
   departmentFull: "Teknik Otomasi Industri",
   className: "XI TOI B",
-  creatorLine:
-    "Dibuat oleh Siswa Jurusan TOI (Teknik Otomasi Industri) — Kelas XI TOI B",
+  creatorLine: "Dibuat oleh Siswa Jurusan TOI (Teknik Otomasi Industri) — Kelas XI TOI B",
   shortBadge: "Karya Siswa SMK Teknik PAL Surabaya • XI TOI B",
-  address:
-    "Komplek PT PAL Indonesia, Jl. Ujung, Kec. Pabean Cantian, Kota Surabaya, Jawa Timur",
+  address: "Komplek PT PAL Indonesia, Jl. Ujung, Kec. Pabean Cantian, Kota Surabaya, Jawa Timur",
   websiteUrl: "https://smkteknikpal.sch.id",
 } as const;
 
@@ -48,7 +47,10 @@ export function SmkTeknikPalEmblem({
         className={`${sizeClass} ${paddingClass} ${roundedClass} bg-white border border-slate-300/90 dark:border-white/25 shadow-sm flex items-center justify-center shrink-0 overflow-hidden`}
         title="SMK Teknik PAL Surabaya — Teknik Otomasi Industri (XI TOI B)"
       >
-        <img
+        <Image
+          unoptimized
+          width={192}
+          height={192}
           src="/logo-smk-teknik-pal.png"
           alt="Logo SMK Teknik PAL Surabaya"
           onError={() => setImgFailed(true)}
@@ -72,27 +74,16 @@ interface SmkTeknikPalBrandProps {
   variant?: "pill" | "sidebar" | "auth" | "card";
 }
 
-export function SmkTeknikPalBrand({
-  variant = "pill",
-}: SmkTeknikPalBrandProps) {
+export function SmkTeknikPalBrand({ variant = "pill" }: SmkTeknikPalBrandProps) {
   if (variant === "pill") {
     return (
       <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 dark:bg-sky-500/15 border border-blue-600/35 dark:border-sky-400/35 text-slate-900 dark:text-sky-100 text-xs font-bold shadow-sm">
-        <SmkTeknikPalEmblem
-          sizeClass="w-5 h-5"
-          paddingClass="p-0.5"
-          roundedClass="rounded-md"
-        />
+        <SmkTeknikPalEmblem sizeClass="w-5 h-5" paddingClass="p-0.5" roundedClass="rounded-md" />
         <span>
           Karya Siswa{" "}
-          <strong className="text-blue-800 dark:text-white">
-            SMK Teknik PAL Surabaya
-          </strong>{" "}
-          • Jurusan TOI (
-          <span className="text-emerald-700 dark:text-amber-300 font-extrabold">
-            XI TOI B
-          </span>
-          )
+          <strong className="text-blue-800 dark:text-white">SMK Teknik PAL Surabaya</strong> •
+          Jurusan TOI (
+          <span className="text-emerald-700 dark:text-amber-300 font-extrabold">XI TOI B</span>)
         </span>
       </div>
     );

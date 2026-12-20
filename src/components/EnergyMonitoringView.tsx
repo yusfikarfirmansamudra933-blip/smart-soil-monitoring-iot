@@ -28,15 +28,8 @@ import {
   YAxis,
 } from "recharts";
 
-import {
-  determineChargingStatus,
-  estimateBatteryPercentage,
-} from "@/lib/sensor-drivers";
-import {
-  SoilDeviceConfig,
-  SoilDeviceStatus,
-  SoilTelemetryRecord,
-} from "@/lib/types";
+import { determineChargingStatus, estimateBatteryPercentage } from "@/lib/sensor-drivers";
+import { SoilDeviceConfig, SoilDeviceStatus, SoilTelemetryRecord } from "@/lib/types";
 
 // ─── Props & Constants ──────────────────────────────────────────────────────
 
@@ -48,14 +41,11 @@ interface EnergyMonitoringProps {
 }
 
 const STATUS_BADGE_STYLES: Record<string, string> = {
-  Charging:
-    "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
-  "Battery Full":
-    "bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30",
-  "Battery Low":
-    "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
-  Discharging:
-    "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
+  Charging: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
+  "Battery Full": "bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30",
+  "Battery Low": "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
+  Idle: "text-slate-600 bg-slate-100",
+  Discharging: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
   "System Offline":
     "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-400",
   "Not Available":
@@ -67,9 +57,7 @@ const STATUS_BADGE_STYLES: Record<string, string> = {
 function formatMetric(val: number | null, unit: string) {
   if (val === null || val === undefined || isNaN(val)) {
     return (
-      <span className="text-base font-bold text-slate-400 dark:text-slate-500">
-        Not Available
-      </span>
+      <span className="text-base font-bold text-slate-400 dark:text-slate-500">Not Available</span>
     );
   }
   return (
@@ -94,24 +82,21 @@ export function EnergyMonitoringView({
 
   // ─── Live Electrical Metrics (INA226 #1 Solar & INA226 #2 Battery) ────────
 
-  const batteryVoltage = esp32Online ? latest?.battery_voltage ?? null : null;
-  const batteryCurrent = esp32Online ? latest?.battery_current ?? null : null;
-  const batteryPower = esp32Online ? latest?.battery_power ?? null : null;
-  const batteryEnergyWh = esp32Online
-    ? latest?.battery_energy_wh ?? null
-    : null;
-  const batteryRemainingHours = esp32Online
-    ? latest?.battery_remaining_hours ?? null
-    : null;
+  const batteryVoltage = esp32Online ? (latest?.battery_voltage ?? null) : null;
+  const batteryCurrent = esp32Online ? (latest?.battery_current ?? null) : null;
+  const batteryPower = esp32Online ? (latest?.battery_power ?? null) : null;
+  const batteryEnergyWh = esp32Online ? (latest?.battery_energy_wh ?? null) : null;
+  const batteryRemainingHours = esp32Online ? (latest?.battery_remaining_hours ?? null) : null;
   const batteryPct = estimateBatteryPercentage(batteryVoltage);
 
-  const solarVoltage = esp32Online ? latest?.solar_voltage ?? null : null;
-  const solarCurrent = esp32Online ? latest?.solar_current ?? null : null;
-  const solarPower = esp32Online ? latest?.solar_power ?? null : null;
-  const solarEnergyWh = esp32Online ? latest?.solar_energy_wh ?? null : null;
+  const solarVoltage = esp32Online ? (latest?.solar_voltage ?? null) : null;
+  const solarCurrent = esp32Online ? (latest?.solar_current ?? null) : null;
+  const solarPower = esp32Online ? (latest?.solar_power ?? null) : null;
+  const solarEnergyWh = esp32Online ? (latest?.solar_energy_wh ?? null) : null;
 
   const chargingStatus = determineChargingStatus({
     esp32Online,
+    batteryCurrent,
     batteryVoltage,
     solarVoltage,
     batteryLowThreshold: config.battery_low_alarm,
@@ -139,34 +124,23 @@ export function EnergyMonitoringView({
             </h2>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Spesifikasi Daya: 2× INA226 (Solar <code>0x40</code> &amp; Baterai{" "}
-            <code>0x41</code>) • CN3791 MPPT Solar Charge Controller • Panel
-            Surya • Baterai • Sekering &amp; Distribusi Daya
+            Spesifikasi Daya: 2× INA226 (Solar <code>0x40</code> &amp; Baterai <code>0x41</code>) •
+            CN3791 MPPT Solar Charge Controller • Panel Surya • Baterai • Sekering &amp; Distribusi
+            Daya
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div
             className={`px-4 py-2 rounded-xl border text-sm font-bold flex items-center gap-2 ${
-              STATUS_BADGE_STYLES[chargingStatus] ||
-              STATUS_BADGE_STYLES["Not Available"]
+              STATUS_BADGE_STYLES[chargingStatus] || STATUS_BADGE_STYLES["Not Available"]
             }`}
           >
-            {chargingStatus === "Charging" && (
-              <BatteryCharging className="w-4 h-4" />
-            )}
-            {chargingStatus === "Battery Full" && (
-              <BatteryFull className="w-4 h-4" />
-            )}
-            {chargingStatus === "Battery Low" && (
-              <BatteryLow className="w-4 h-4" />
-            )}
-            {chargingStatus === "Discharging" && (
-              <Battery className="w-4 h-4" />
-            )}
-            {chargingStatus === "System Offline" && (
-              <ZapOff className="w-4 h-4" />
-            )}
+            {chargingStatus === "Charging" && <BatteryCharging className="w-4 h-4" />}
+            {chargingStatus === "Battery Full" && <BatteryFull className="w-4 h-4" />}
+            {chargingStatus === "Battery Low" && <BatteryLow className="w-4 h-4" />}
+            {chargingStatus === "Discharging" && <Battery className="w-4 h-4" />}
+            {chargingStatus === "System Offline" && <ZapOff className="w-4 h-4" />}
             Status: {chargingStatus}
           </div>
         </div>
@@ -203,8 +177,8 @@ export function EnergyMonitoringView({
                     batteryPct < 25
                       ? "bg-rose-500"
                       : batteryPct < 50
-                      ? "bg-amber-500"
-                      : "bg-emerald-500"
+                        ? "bg-amber-500"
+                        : "bg-emerald-500"
                   }`}
                   style={{ width: `${batteryPct}%` }}
                 />
@@ -244,8 +218,7 @@ export function EnergyMonitoringView({
           <div className="pt-1">
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-sm font-bold border ${
-                STATUS_BADGE_STYLES[chargingStatus] ||
-                STATUS_BADGE_STYLES["Not Available"]
+                STATUS_BADGE_STYLES[chargingStatus] || STATUS_BADGE_STYLES["Not Available"]
               }`}
             >
               {chargingStatus}
@@ -357,21 +330,9 @@ export function EnergyMonitoringView({
                     <stop offset="95%" stopColor="#3383f5" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="#3a4a61"
-                  opacity={0.2}
-                />
-                <XAxis
-                  dataKey="time"
-                  tick={{ fontSize: 11 }}
-                  stroke="#62758f"
-                />
-                <YAxis
-                  domain={[10.5, 14.5]}
-                  tick={{ fontSize: 11 }}
-                  stroke="#62758f"
-                />
+                <CartesianGrid strokeDasharray="3 3" stroke="#3a4a61" opacity={0.2} />
+                <XAxis dataKey="time" tick={{ fontSize: 11 }} stroke="#62758f" />
+                <YAxis domain={[10.5, 14.5]} tick={{ fontSize: 11 }} stroke="#62758f" />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "#202c3d",
@@ -393,8 +354,7 @@ export function EnergyMonitoringView({
             </ResponsiveContainer>
           ) : (
             <div className="h-full rounded-xl bg-slate-100 dark:bg-slate-800/50 border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-sm text-slate-500">
-              Tidak ada data tegangan baterai (System Offline / Sensor Not
-              Available).
+              Tidak ada data tegangan baterai (System Offline / Sensor Not Available).
             </div>
           )}
         </div>

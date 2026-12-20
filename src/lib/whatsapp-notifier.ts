@@ -4,10 +4,7 @@
  * (mendukung CallMeBot Free Personal WA API dan Fonnte WhatsApp Gateway Indonesia).
  */
 
-import {
-  DEFAULT_ADMIN_WHATSAPP,
-  normalizeWhatsappNumber,
-} from "@/lib/commercial-utils";
+import { DEFAULT_ADMIN_WHATSAPP, normalizeWhatsappNumber } from "@/lib/contact";
 
 export type WhatsappProvider = "callmebot" | "fonnte";
 
@@ -37,8 +34,7 @@ export function buildSignupWaMessage(params: {
   isTest?: boolean;
 }): string {
   const normRegistrantWa = normalizeWhatsappNumber(params.phoneWa);
-  const waLink =
-    normRegistrantWa.length >= 9 ? `https://wa.me/${normRegistrantWa}` : "-";
+  const waLink = normRegistrantWa.length >= 9 ? `https://wa.me/${normRegistrantWa}` : "-";
 
   const wibTime = new Date().toLocaleString("id-ID", {
     timeZone: "Asia/Jakarta",
@@ -71,8 +67,7 @@ export async function sendAdminWhatsappNotification(params: {
 }): Promise<{ ok: boolean; detail: string }> {
   const cleanKey = params.apiKey.trim();
   const target =
-    normalizeWhatsappNumber(params.targetPhone) ||
-    normalizeWhatsappNumber(DEFAULT_ADMIN_WHATSAPP);
+    normalizeWhatsappNumber(params.targetPhone) || normalizeWhatsappNumber(DEFAULT_ADMIN_WHATSAPP);
 
   if (!cleanKey) {
     return {
@@ -101,7 +96,7 @@ export async function sendAdminWhatsappNotification(params: {
       });
 
       const text = await res.text();
-      if (!res.ok || text.includes('"status":false')) {
+      if (!res.ok || JSON.parse(text)?.status !== true) {
         return {
           ok: false,
           detail: `Fonnte merespons: ${text.slice(0, 180)}`,
@@ -132,7 +127,10 @@ export async function sendAdminWhatsappNotification(params: {
     ) {
       return {
         ok: false,
-        detail: `CallMeBot merespons: ${text.replace(/<[^>]+>/g, " ").trim().slice(0, 180)}`,
+        detail: `CallMeBot merespons: ${text
+          .replace(/<[^>]+>/g, " ")
+          .trim()
+          .slice(0, 180)}`,
       };
     }
 
@@ -141,8 +139,7 @@ export async function sendAdminWhatsappNotification(params: {
       detail: `Pesan WhatsApp berhasil dikirim via CallMeBot ke +${target}.`,
     };
   } catch (err: unknown) {
-    const msg =
-      err instanceof Error ? err.message : "Gagal menghubungi gateway WhatsApp";
+    const msg = err instanceof Error ? err.message : "Gagal menghubungi gateway WhatsApp";
     return { ok: false, detail: msg };
   } finally {
     clearTimeout(timer);

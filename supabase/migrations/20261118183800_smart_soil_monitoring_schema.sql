@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS public.soil_devices (
   name               TEXT        NOT NULL DEFAULT 'Smart Soil Station #1',
   location           TEXT        NOT NULL DEFAULT 'Blok A - Lahan Pertanian Utama',
   firmware_version   TEXT        NOT NULL DEFAULT 'v1.2.0-esp32-4g',
-  api_key            TEXT        NOT NULL DEFAULT 'sk_soil_001_esp32_4g_key_2026',
+  api_key            TEXT        NOT NULL DEFAULT (replace(gen_random_uuid()::text,'-','') || replace(gen_random_uuid()::text,'-','')),
   esp32_status       TEXT        NOT NULL DEFAULT 'offline',
   modem_status       TEXT        NOT NULL DEFAULT 'disconnected',
   signal_rssi        INTEGER,
@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS public.soil_devices (
 -- Konfigurasi interval baca/kirim, Driver Sensor Modular, kalibrasi, & ambang alarm
 CREATE TABLE IF NOT EXISTS public.soil_device_configs (
   device_id          TEXT        PRIMARY KEY REFERENCES public.soil_devices(device_id) ON DELETE CASCADE,
-  read_interval_sec  INTEGER     NOT NULL DEFAULT 30,
-  send_interval_sec  INTEGER     NOT NULL DEFAULT 60,
+  read_interval_sec  INTEGER     NOT NULL DEFAULT 2,
+  send_interval_sec  INTEGER     NOT NULL DEFAULT 2,
   timezone           TEXT        NOT NULL DEFAULT 'Asia/Jakarta',
   ph_interface_mode  TEXT        NOT NULL DEFAULT 'pending_datasheet',
   dms_interface_mode TEXT        NOT NULL DEFAULT 'pending_datasheet',
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS public.soil_device_configs (
   moisture_max_alarm REAL        NOT NULL DEFAULT 80.0,
   temp_min_alarm     REAL        NOT NULL DEFAULT 18.0,
   temp_max_alarm     REAL        NOT NULL DEFAULT 34.0,
-  battery_low_alarm  REAL        NOT NULL DEFAULT 11.8,
+  battery_low_alarm  REAL        NOT NULL DEFAULT 10.8,
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

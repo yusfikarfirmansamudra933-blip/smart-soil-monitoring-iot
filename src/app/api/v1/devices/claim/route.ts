@@ -1,6 +1,6 @@
 /**
  * @file devices/claim/route.ts
- * @description Endpoint `POST /api/v1/devices/claim` bagi pelanggan untuk mengklaim
+ * @description Endpoint `POST /api/v1/devices/claim` bagi peserta untuk mengklaim
  * kepemilikan unit hardware ESP32-S3 menggunakan `device_id` dan 6-digit `claim_pin`.
  */
 
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
         status: "ok",
         message:
           result.message ||
-          `Perangkat ${deviceId} berhasil diklaim dan aktif dengan Paket Pro 90 hari!`,
+          `Perangkat ${deviceId} berhasil diklaim dan semua fitur dapat digunakan gratis!`,
         device: result.device || null,
       });
     }

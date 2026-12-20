@@ -2,16 +2,10 @@
  * @file telemetry/history/route.ts
  * @description Endpoint `GET /api/v1/telemetry/history` untuk mengambil deret waktu
  * telemetri historis dalam urutan kronologis guna kebutuhan grafik Recharts & ekspor CSV.
- * Terproteksi oleh `requireDeviceAccess` dan membatasi rentang > 24 jam khusus Paket Pro.
  */
 
 import { NextRequest } from "next/server";
-import {
-  clampNumber,
-  jsonError,
-  jsonOk,
-  resolveDeviceId,
-} from "@/lib/api-utils";
+import { clampNumber, jsonError, jsonOk, resolveDeviceId } from "@/lib/api-utils";
 import { requireDeviceAccess } from "@/lib/auth-server";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -38,62 +32,52 @@ export async function GET(req: NextRequest) {
   const isDemo = searchParams.get("is_demo") === "true";
   const startDate = searchParams.get("start");
   const endDate = searchParams.get("end");
-  const limit = clampNumber(
-    Number(searchParams.get("limit") || 120) || 120,
-    1,
-    500
-  );
+  const limit = clampNumber(Number(searchParams.get("limit") || 120) || 120, 1, 500);
 
   const access = await requireDeviceAccess(req, deviceId);
   if (!access.ok) return access.response;
 
-  const hasValidStart = Boolean(
-    startDate && !Number.isNaN(Date.parse(startDate))
-  );
+  const hasValidStart = Boolean(startDate && !Number.isNaN(Date.parse(startDate)));
   const hasValidEnd = Boolean(endDate && !Number.isNaN(Date.parse(endDate)));
 
-  if (!access.isProActive) {
-    let exceeds24h = false;
-
-    if (hasValidStart && startDate) {
-      const startMs = Date.parse(startDate);
-      const endMs = hasValidEnd && endDate ? Date.parse(endDate) : Date.now();
-      if (endMs - startMs > ONE_DAY_MS || Date.now() - startMs > ONE_DAY_MS) {
-        exceeds24h = true;
-      }
-    } else if (range === "7d" || range === "30d") {
-      exceeds24h = true;
-    }
-
-    if (exceeds24h) {
-      return jsonError("Pro Subscription Required", 403, {
-        message: "Riwayat grafik > 24 jam khusus Paket Pro.",
-      });
-    }
-  }
+  const offset = Number(searchParams.get("offset") ?? 0);
+  const mode = searchParams.get("mode");
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isInteger(limit) ||
+    (startDate && !hasValidStart) ||
+    (endDate && !hasValidEnd)
+  )
+    return jsonError("Filter tidak valid", 400);
+  const until = endDate ? Date.parse(endDate) : Date.now();
+  const since = startDate ? Date.parse(startDate) : until - (RANGE_MS[range] || ONE_DAY_MS);
+  if (since > until) return jsonError("Urutan tanggal tidak valid", 400);
 
   // Ambil data terbaru terlebih dahulu (descending), lalu balikkan agar grafik urut kronologis
-  let query = access.userClient
+  if (mode === "summary") {
+    const { data, error } = await access.userClient.rpc("soil_history_summary", {
+      p_device: deviceId,
+      p_start: new Date(since).toISOString(),
+      p_end: new Date(until).toISOString(),
+      p_demo: isDemo,
+    });
+    if (error) return jsonError("Agregasi riwayat gagal", 500);
+    return jsonOk({
+      records: data ?? [],
+      count: (data ?? []).reduce((n: number, r: { samples: number }) => n + Number(r.samples), 0),
+    });
+  }
+  const { data, error } = await access.userClient
     .from("soil_telemetry")
     .select(TELEMETRY_HISTORY_COLUMNS)
     .eq("device_id", deviceId)
     .eq("is_demo", isDemo)
+    .gte("ts", new Date(since).toISOString())
+    .lte("ts", new Date(until).toISOString())
     .order("ts", { ascending: false })
-    .limit(limit);
-
-  if (hasValidStart && startDate) {
-    query = query.gte("ts", new Date(startDate).toISOString());
-  } else {
-    const duration = RANGE_MS[range] || RANGE_MS["24h"];
-    const since = new Date(Date.now() - duration).toISOString();
-    query = query.gte("ts", since);
-  }
-
-  if (hasValidEnd && endDate) {
-    query = query.lte("ts", new Date(endDate).toISOString());
-  }
-
-  const { data, error } = await query;
+    .order("id", { ascending: false })
+    .range(offset, offset + limit - 1);
 
   if (error) {
     return jsonError("Failed to fetch telemetry history", 500, {
