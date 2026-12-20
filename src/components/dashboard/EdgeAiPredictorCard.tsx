@@ -221,7 +221,7 @@ export function EdgeAiPredictorCard({
       });
       if (res.ok) {
         setOtaMessage(
-          "Perintah Wireless OTA v3.4.0 dikirim! ESP32-S3 akan mengunduh & mengaktifkan engine PSRAM dalam ~20–40 detik."
+          "Perintah OTA dikirim. Periksa versi firmware setelah perangkat terhubung kembali."
         );
       } else {
         setOtaMessage("Gagal mengirim perintah OTA, coba lagi.");
@@ -258,7 +258,7 @@ export function EdgeAiPredictorCard({
                 {hasNativeEdgeTelemetry
                   ? "SILICON EDGE AI AKTIF"
                   : espOnline
-                    ? "TERSEDIA UPGRADE OTA v3.4.0"
+                    ? "PEMBARUAN OTA"
                     : "PERANGKAT OFFLINE"}
               </span>
             </div>
@@ -279,7 +279,7 @@ export function EdgeAiPredictorCard({
             <Radio className="w-3.5 h-3.5" />
             {otaSending
               ? "Mengirim OTA..."
-              : "Update Firmware v3.4.0 (Wireless OTA)"}
+              : "Update Firmware (Wireless OTA)"}
           </button>
         )}
       </div>
@@ -385,7 +385,7 @@ export function EdgeAiPredictorCard({
           <span className="block text-sm font-extrabold text-slate-900 dark:text-white">
             {psramUsedKb !== null
               ? `${psramUsedKb.toLocaleString("id-ID")} KB / 8.192 KB`
-              : "Menunggu v3.4.0"}
+              : "Menunggu data PSRAM"}
           </span>
           <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
             <div

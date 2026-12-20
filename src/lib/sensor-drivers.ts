@@ -1,10 +1,11 @@
+import { BATTERIES, type BatteryProfile } from "./battery";
 /**
  * @file sensor-drivers.ts
  * @description Arsitektur Driver Sensor Modular sisi aplikasi web (berpasangan
  * dengan `firmware/esp32_smart_soil/sensor_drivers.h` pada ESP32-S3 N16R8).
  * Menangani opsi antarmuka fisik, konversi kalibrasi ADC DMS, klasifikasi status
  * agronomi sensor tanah (pH, kelembapan, suhu DS18B20), serta evaluasi energi
- * baterai 3S & panel surya berbasis 2× INA226 (`0x40` & `0x41`) + CN3791 MPPT.
+ * baterai & panel surya dengan INA226 pada dua bus terpisah, keduanya 0x40.
  */
 
 import {
@@ -256,22 +257,14 @@ export function evaluateTemperatureCategory(
   };
 }
 
-// ─── 3S Battery & Solar Charging Logic (INA226 + CN3791 MPPT) ───────────────
-
-const BATTERY_3S_MIN_VOLTAGE = 9.6;
-const BATTERY_3S_MAX_VOLTAGE = 12.6;
-const BATTERY_3S_FULL_THRESHOLD = 12.45;
-
-/**
- * Mengestimasi kapasitas baterai 3S Li-ion 18650 (9.6V = 0%, 12.6V = 100%).
- * Mengembalikan `null` jika sensor INA226 #2 (`0x41`) belum terhubung / tidak mengirim tegangan.
- */
-export function estimateBatteryPercentage(voltage: number | null): number | null {
-  if (voltage === null || Number.isNaN(voltage)) return null;
-
-  const pct =
-    ((voltage - BATTERY_3S_MIN_VOLTAGE) / (BATTERY_3S_MAX_VOLTAGE - BATTERY_3S_MIN_VOLTAGE)) * 100;
-  return Math.round(Math.max(0, Math.min(100, pct)));
+/** Approximate voltage-based SoC. Never infer series count from a single voltage. */
+export function estimateBatteryPercentage(
+  voltage: number | null,
+  profile: BatteryProfile = "1S6P"
+): number | null {
+  if (voltage === null || !Number.isFinite(voltage)) return null;
+  const { empty, full } = BATTERIES[profile];
+  return Math.round(Math.max(0, Math.min(100, ((voltage - empty) / (full - empty)) * 100)));
 }
 
 /**
@@ -285,13 +278,15 @@ export function determineChargingStatus(params: {
   batteryVoltage: number | null;
   solarVoltage: number | null;
   batteryLowThreshold: number;
+  batteryProfile?: BatteryProfile;
   explicitStatus?: ChargingState | null;
 }): ChargingState {
   if (!params.esp32Online) return "System Offline";
 
   if (params.batteryVoltage === null) return "Not Available";
-  if (params.batteryVoltage <= params.batteryLowThreshold) return "Battery Low";
-  if (params.batteryVoltage >= BATTERY_3S_FULL_THRESHOLD) return "Battery Full";
+  if (params.batteryVoltage < params.batteryLowThreshold) return "Battery Low";
+  const profile = params.batteryProfile ?? (params.batteryLowThreshold > 5 ? "3S" : "1S6P");
+  if (params.batteryVoltage >= (profile === "3S" ? 12.45 : BATTERIES[profile].full)) return "Battery Full";
 
   // Shunt baterai: arus negatif masuk ke baterai.
   if (params.batteryCurrent == null) return params.explicitStatus ?? "Not Available";

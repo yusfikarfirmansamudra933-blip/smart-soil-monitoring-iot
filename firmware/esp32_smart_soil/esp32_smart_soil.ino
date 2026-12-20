@@ -9,7 +9,7 @@
  * ARSITEKTUR DUAL-CORE FREERTOS:
  * - Core 0     : Sampling deterministik 100ms, Trimmed Median-Kalman Filter di
  *                8MB OPI PSRAM, Coulomb Counting (Wh), prediksi sisa jam baterai
- *                3S Li-ion, auto hot-plug INA226, & polling cepat tombol BOOT.
+ *                1S6P Li-ion, auto hot-plug INA226, & polling cepat tombol BOOT.
  * - Core 1     : Portal Web Lokal Captive Portal (http://192.168.4.1 & mDNS
  *                http://smartsoil.local), Wireless OTA (Browser/ArduinoOTA/Cloud),
  *                Offline Logger 16MB LittleFS, SMS Kuota Modem 4G, & HTTPS POST.
@@ -32,12 +32,49 @@
 #include <time.h>
 
 #include "firmware_config.h"
+#include "trust_roots.h"
+#include "signed_update.h"
+#include <cJSON.h>
+#include <Preferences.h>
 #include "sensor_drivers.h"
 #include "modem_quota_reader.h"
 #include "offline_logger.h"
 #include "psram_filter_and_coulomb.h"
 #include "psram_edge_ai.h"
 #include "local_portal.h"
+static Preferences identity;
+static String bootId, lastAck, runningCommand;
+static bool powerSaving=false;
+static volatile uint32_t readMs=2000;
+static void acknowledgeCommand(){
+  if(runningCommand.length()==36 && identity.putString("ack",runningCommand)) lastAck=runningCommand;
+}
+static void provision(){
+  identity.begin("soil_identity",false);
+  deviceIdentity=identity.getString("device","");
+  deviceToken=identity.getString("token","");
+  lastAck=identity.getString("ack","");
+  portalPassword=identity.getString("portal","");
+  if(portalPassword.isEmpty()){
+    char pwd[25]; snprintf(pwd,sizeof(pwd),"%08lx%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random(),(unsigned long)esp_random());
+    portalPassword=pwd; identity.putString("portal",portalPassword);
+    Serial.println("Simpan sandi setup lokal: "+portalPassword);
+  }
+  bootId=String(esp_random(),HEX)+"-"+String(esp_random(),HEX);
+}
+static void serialSetup(String input){
+  if(input.startsWith("MODEM_PASSWORD ")){if(identity.putString("modem",input.substring(15)))ESP.restart();return;}
+  if(input=="PORTAL_PASSWORD"){Serial.println(portalPassword);return;}
+  if(input=="FORMAT_EMPTY_FS"){if(!LittleFS.begin(false) && LittleFS.format())ESP.restart();return;}
+  int sep=input.indexOf(' ',10);
+  if(!input.startsWith("PROVISION ")||sep<11)return;
+  String id=input.substring(10,sep),token=input.substring(sep+1);
+  if(id.length()>32 || token.length()<8 ||token.length()>192)return;
+  for(char c:id)if(!isalnum(c)&&c!='-'&&c!='_')return;
+  if(deviceIdentity.length() && deviceIdentity!=id){Serial.println("ID berbeda. Gunakan perangkat yang sesuai.");return;}
+  if(identity.putString("device",id)&&identity.putString("token",token))ESP.restart();
+}
+
 
 // ============================================================================
 // 1. KONFIGURASI DINAMIS RUNTIME (DAPAT DISINKRONKAN DARI CLOUD / NVS)
@@ -281,13 +318,13 @@ void sensorCore0Task(void* pvParameters) {
       if (!inaSolarOk) {
         inaSolarOk = inaSolar.init();
         if (inaSolarOk) {
-          inaSolar.setResistorRange(INA226_SHUNT_OHMS, INA226_MAX_CURRENT_AMPS);
+          inaSolar.setResistorRange(SOLAR_SHUNT_OHMS, SOLAR_CURRENT_RANGE_A);
         }
       }
       if (!inaBatteryOk) {
         inaBatteryOk = inaBattery.init();
         if (inaBatteryOk) {
-          inaBattery.setResistorRange(INA226_SHUNT_OHMS, INA226_MAX_CURRENT_AMPS);
+          inaBattery.setResistorRange(BATT_SHUNT_OHMS, BATT_CURRENT_RANGE_A);
         }
       }
     }
@@ -296,31 +333,45 @@ void sensorCore0Task(void* pvParameters) {
     float sV = NAN, sI = NAN, sP = NAN;
     if (inaSolarOk) {
       float rawSV = inaSolar.getBusVoltage_V();
-      if (inaSolar.getI2cErrorCode() != 0) {
+      bool validS = inaSolar.getI2cErrorCode() == 0;
+      const float shuntS = inaSolar.getShuntVoltage_V();
+      validS &= inaSolar.getI2cErrorCode() == 0 &&
+                fabsf(shuntS) < SOLAR_SHUNT_OHMS * SOLAR_CURRENT_RANGE_A;
+      const float rawSI = inaSolar.getCurrent_mA() / 1000.0f;
+      validS &= inaSolar.getI2cErrorCode() == 0;
+      const float rawSP = inaSolar.getBusPower() / 1000.0f;
+      if (!validS || inaSolar.getI2cErrorCode() != 0) {
         inaSolarOk = false;
         psramSolarVFilter.reset();
         psramSolarIFilter.reset();
         psramSolarPFilter.reset();
       } else {
         sV = psramSolarVFilter.pushAndFilter(rawSV);
-        sI = psramSolarIFilter.pushAndFilter(inaSolar.getCurrent_mA() / 1000.0f);
-        sP = psramSolarPFilter.pushAndFilter(inaSolar.getBusPower() / 1000.0f);
+        sI = psramSolarIFilter.pushAndFilter(rawSI);
+        sP = psramSolarPFilter.pushAndFilter(rawSP);
       }
     }
 
-    // 4. Pembacaan INA226 #2 (Baterai 3S Li-ion — Bus I2C1 Wire1)
+    // 4. Pembacaan INA226 #2 (Baterai 1S6P Li-ion — Bus I2C1 Wire1)
     float bV = NAN, bI = NAN, bP = NAN;
     if (inaBatteryOk) {
       float rawBV = inaBattery.getBusVoltage_V();
-      if (inaBattery.getI2cErrorCode() != 0) {
+      bool validB = inaBattery.getI2cErrorCode() == 0;
+      const float shuntB = inaBattery.getShuntVoltage_V();
+      validB &= inaBattery.getI2cErrorCode() == 0 &&
+                fabsf(shuntB) < BATT_SHUNT_OHMS * BATT_CURRENT_RANGE_A;
+      const float rawBI = inaBattery.getCurrent_mA() / 1000.0f;
+      validB &= inaBattery.getI2cErrorCode() == 0;
+      const float rawBP = inaBattery.getBusPower() / 1000.0f;
+      if (!validB || inaBattery.getI2cErrorCode() != 0) {
         inaBatteryOk = false;
         psramBattVFilter.reset();
         psramBattIFilter.reset();
         psramBattPFilter.reset();
       } else {
         bV = psramBattVFilter.pushAndFilter(rawBV);
-        bI = psramBattIFilter.pushAndFilter(inaBattery.getCurrent_mA() / 1000.0f);
-        bP = psramBattPFilter.pushAndFilter(inaBattery.getBusPower() / 1000.0f);
+        bI = psramBattIFilter.pushAndFilter(rawBI);
+        bP = psramBattPFilter.pushAndFilter(rawBP);
       }
     }
 
@@ -351,9 +402,14 @@ void sensorCore0Task(void* pvParameters) {
 
     // 8. Publikasi hasil terfilter ke SharedSensorState (thread-safe)
     if (xSemaphoreTake(stateMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-      sharedState.ph           = rawPh;
-      sharedState.cap          = rawCap;
-      sharedState.temp         = cachedTemp;
+      static unsigned long lastRead=0;
+      if(!lastRead || nowMs-lastRead>=readMs){
+        sharedState.ph=rawPh; sharedState.cap=rawCap; sharedState.temp=cachedTemp;
+        lastRead=nowMs;
+      }
+      if(!rawPh.connected)sharedState.ph=rawPh;
+      if(!rawCap.connected)sharedState.cap=rawCap;
+      if(!cachedTemp.connected)sharedState.temp=cachedTemp;
       sharedState.edgeAi       = edgeSnap;
       sharedState.hwTempC      = cachedHwTemp;
       sharedState.solarV       = sV;
@@ -386,28 +442,32 @@ void syncRemoteDeviceConfig() {
     return;
   }
 
+  WiFiClientSecure cfgClient;
   HTTPClient http;
   String     cfgUrl = String(BASE_API_URL) + "/api/v1/device/config?device_id=" + DEVICE_ID;
   http.setTimeout(5000);
-  if (!http.begin(cfgUrl)) {
+  cfgClient.setCACert(SOIL_ROOTS);
+  if (deviceToken.isEmpty() || !http.begin(cfgClient,cfgUrl)) {
     return;
   }
 
+  http.addHeader("X-API-Key",API_KEY);
   int code = http.GET();
   if (code == 200) {
     String body    = http.getString();
     float  qMin    = extractJsonNumber(body, "modem_quota_min_mb", modemQuotaMinMb);
     float  cMin    = extractJsonNumber(body, "modem_credit_min_rp", modemCreditMinRp);
     float  sendSec = extractJsonNumber(body, "send_interval_sec", sendIntervalMs / 1000.0f);
+    readMs=(uint32_t)(constrain(extractJsonNumber(body,"read_interval_sec",2),1.0f,86400.0f)*1000);
     float  bLow    = extractJsonNumber(body, "battery_low_alarm", batteryLowAlarmV);
     float  mMin    = extractJsonNumber(body, "moisture_min_alarm", moistureMinAlarmPct);
     float  rawDry  = extractJsonNumber(body, "dms_raw_dry", (float)capMoistureSensor.getRawDry());
     float  rawWet  = extractJsonNumber(body, "dms_raw_wet", (float)capMoistureSensor.getRawWet());
 
-    if (qMin > 0)                       modemQuotaMinMb     = qMin;
+    if (qMin >= 0)                       modemQuotaMinMb     = qMin;
     if (cMin >= 0)                      modemCreditMinRp    = cMin;
     if (sendSec >= 1)                   sendIntervalMs      = (unsigned long)(sendSec * 1000.0f);
-    if (bLow >= 9.0f && bLow <= 13.0f)  batteryLowAlarmV    = bLow;
+    if (bLow >= 3.0f && bLow <= 4.1f)  batteryLowAlarmV    = bLow;
     if (mMin >= 5.0f && mMin <= 95.0f)  moistureMinAlarmPct = mMin;
 
     int dryInt = (int)lroundf(rawDry);
@@ -439,6 +499,7 @@ void initArduinoOtaIfNeeded() {
     return;
   }
 
+  ArduinoOTA.setPassword(portalPassword.c_str());
   ArduinoOTA.setHostname(OTA_HOSTNAME);
   ArduinoOTA.onStart([]() {
     Serial.println("[ARDUINO OTA] Memulai penerimaan firmware via WiFi LAN...");
@@ -489,15 +550,13 @@ void performCloudHttpsOta(const String& url) {
   }
 
   WiFiClientSecure secureClient;
-  secureClient.setInsecure();
+  secureClient.setCACert(SOIL_ROOTS);
 
   HTTPClient otaHttp;
-  otaHttp.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  otaHttp.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
   otaHttp.setTimeout(60000);
 
-  bool begun = url.startsWith("https://")
-    ? otaHttp.begin(secureClient, url)
-    : otaHttp.begin(url);
+  bool begun = url.startsWith("https://") && otaHttp.begin(secureClient,url);
 
   if (!begun) {
     Serial.println("[CLOUD OTA] Gagal inisialisasi koneksi HTTP/HTTPS.");
@@ -516,7 +575,7 @@ void performCloudHttpsOta(const String& url) {
   int contentLength = otaHttp.getSize();
   Serial.printf("[CLOUD OTA] Ukuran file firmware: %d bytes\n", contentLength);
 
-  if (!Update.begin(contentLength > 0 ? (size_t)contentLength : UPDATE_SIZE_UNKNOWN)) {
+  if (contentLength<=256 || !signedOta.begin(contentLength)) {
     Serial.printf("[CLOUD OTA] Partisi OTA tidak cukup: %s\n", Update.errorString());
     otaHttp.end();
     resumeCore0AfterOtaAbort();
@@ -524,10 +583,18 @@ void performCloudHttpsOta(const String& url) {
   }
 
   WiFiClient* stream  = otaHttp.getStreamPtr();
-  size_t      written = Update.writeStream(*stream);
+  size_t written=0;
+  uint8_t buf[1024];
+  while(written<(size_t)contentLength){
+    size_t got=stream->readBytes(buf,std::min(sizeof(buf),size_t(contentLength)-written));
+    if(!got || !signedOta.write(buf,got)) break;
+    written+=got;
+  }
+  if(written!=(size_t)contentLength)signedOta.abort();
   Serial.printf("[CLOUD OTA] Tertulis %u bytes ke partisi OTA.\n", (unsigned)written);
 
-  if (Update.end(true) && Update.isFinished()) {
+  if (signedOta.finish()) {
+    acknowledgeCommand();
     Serial.println("[CLOUD OTA] SUKSES! Firmware baru terverifikasi, merestart ESP32-S3...");
     otaHttp.end();
     digitalWrite(PIN_ACTIVE_BUZZER, HIGH);
@@ -547,6 +614,7 @@ void performCloudHttpsOta(const String& url) {
 // ============================================================================
 void setup() {
   Serial.begin(SERIAL_BAUD_RATE);
+  provision();
   setCpuFrequencyMhz(CPU_FREQ_REALTIME_MHZ);
   analogReadResolution(ADC_RESOLUTION_BITS);
   analogSetAttenuation(ADC_11db);
@@ -590,6 +658,7 @@ void setup() {
   if (MODEM_SMS_MODE == MODEM_SMS_UART_AT) {
     ModemSerial.begin(SERIAL_BAUD_RATE, SERIAL_8N1, PIN_MODEM_RX, PIN_MODEM_TX);
   }
+  modemReader.setWebPassword(identity.getString("modem",MODEM_WEB_PASSWORD));
   modemReader.begin();
 
   // Inisialisasi Dual Hardware I2C Bus untuk 2x Sensor Energi DC INA226
@@ -598,7 +667,7 @@ void setup() {
 
   inaSolarOk = inaSolar.init();
   if (inaSolarOk) {
-    inaSolar.setResistorRange(INA226_SHUNT_OHMS, INA226_MAX_CURRENT_AMPS);
+    inaSolar.setResistorRange(SOLAR_SHUNT_OHMS, SOLAR_CURRENT_RANGE_A);
     Serial.println("[INA226 #1] Panel Surya (I2C0 GPIO 8/9, 0x40) OK");
   } else {
     Serial.println("[INA226 #1] Panel Surya (I2C0 GPIO 8/9, 0x40) TIDAK TERDETEKSI");
@@ -606,7 +675,7 @@ void setup() {
 
   inaBatteryOk = inaBattery.init();
   if (inaBatteryOk) {
-    inaBattery.setResistorRange(INA226_SHUNT_OHMS, INA226_MAX_CURRENT_AMPS);
+    inaBattery.setResistorRange(BATT_SHUNT_OHMS, BATT_CURRENT_RANGE_A);
     Serial.println("[INA226 #2] Baterai (I2C1 GPIO 10/11, 0x40) OK");
   } else {
     Serial.println("[INA226 #2] Baterai (I2C1 GPIO 10/11, 0x40) TIDAK TERDETEKSI");
@@ -663,7 +732,7 @@ void loop() {
   portalSnap.battP          = snap.battP;
   portalSnap.battWh         = snap.battWh;
   portalSnap.battRemHours   = snap.battRemHours;
-  portalSnap.powerSave      = false;
+  portalSnap.powerSave      = powerSaving;
   portalSnap.psramActive    = snap.psramActive;
   portalSnap.pendingOffline = offlineLogger.countPending();
 
@@ -689,7 +758,8 @@ void loop() {
   if (Serial.available()) {
     String testSms = Serial.readStringUntil('\n');
     testSms.trim();
-    if (testSms.length() > 5) {
+    if(testSms.startsWith("MODEM_PASSWORD ") || testSms.startsWith("PROVISION ") || testSms=="PORTAL_PASSWORD" || testSms=="FORMAT_EMPTY_FS") serialSetup(testSms);
+    else if (testSms.length() > 5) {
       modemReader.parseOperatorSms(testSms);
     }
   }
@@ -735,7 +805,11 @@ void loop() {
     int    rssiVal = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : -99;
 
     // Rakit payload JSON telemetri (null apabila sensor tidak terhubung / NAN)
-    String payload = "{";
+    if(deviceIdentity.isEmpty()){delay(5);return;}
+    String payload = "{\"boot_id\":\""+bootId+"\",";
+    payload += "\"sample_id\":\""+bootId+"-"+String((unsigned long long)esp_timer_get_time())+"\",";
+    payload += "\"ph_local_offset\":"+String(phSensor.getCalibrationOffset(),3)+",";
+    if(lastAck.length())payload += "\"command_ack\":\""+lastAck+"\",";
     payload += "\"device_id\":\"" + String(DEVICE_ID) + "\",";
     payload += "\"firmware_version\":\"" + String(FIRMWARE_VERSION) + "\",";
     if (isoTs.length() > 0) {
@@ -751,12 +825,13 @@ void loop() {
     payload += "\"solar_current\":"           + (isnan(snap.solarI)           ? "null" : String(snap.solarI, 3))            + ",";
     payload += "\"solar_power\":"             + (isnan(snap.solarP)           ? "null" : String(snap.solarP, 2))            + ",";
     payload += "\"solar_energy_wh\":"         + (isnan(snap.solarWh)          ? "null" : String(snap.solarWh, 2))           + ",";
+    payload += "\"battery_profile\":\"1S6P\",";
     payload += "\"battery_voltage\":"         + (isnan(snap.battV)            ? "null" : String(snap.battV, 2))             + ",";
     payload += "\"battery_current\":"         + (isnan(snap.battI)            ? "null" : String(snap.battI, 3))             + ",";
     payload += "\"battery_power\":"           + (isnan(snap.battP)            ? "null" : String(snap.battP, 2))             + ",";
     payload += "\"battery_energy_wh\":"       + (isnan(snap.battWh)           ? "null" : String(snap.battWh, 2))            + ",";
     payload += "\"battery_remaining_hours\":" + (isnan(snap.battRemHours)     ? "null" : String(snap.battRemHours, 1))      + ",";
-    payload += "\"power_save_mode\":false,";
+    payload += "\"power_save_mode\":"+String(powerSaving?"true":"false")+",";
     payload += "\"signal_rssi\":"             + String(rssiVal)                                                             + ",";
     payload += "\"modem_quota_mb\":"               + (isnan(quotaMb)                            ? "null" : String(quotaMb, 0))                            + ",";
     payload += "\"modem_credit_rp\":"              + (isnan(creditRp)                           ? "null" : String(creditRp, 0))                           + ",";
@@ -767,7 +842,7 @@ void loop() {
     payload += "\"edge_noise_rms_adc\":"           + (isnan(snap.edgeAi.noiseRmsAdc)            ? "null" : String(snap.edgeAi.noiseRmsAdc, 2))            + ",";
     payload += "\"psram_used_kb\":"                + String(snap.edgeAi.psramUsedKb)                                                                      + ",";
     payload += "\"psram_buffer_samples\":"         + String(snap.edgeAi.bufferedSamples)                                                                  + ",";
-    payload += "\"uptime_seconds\":"               + String(millis() / 1000)                                                                              + ",";
+    payload += "\"uptime_seconds\":"               + String((unsigned long long)(esp_timer_get_time()/1000000))                                                                              + ",";
     payload += "\"sensor_status\":{";
     payload += "\"ph\":\""          + String(snap.ph.status)   + "\",";
     payload += "\"dms\":\""         + String(moistStatus)      + "\",";
@@ -776,12 +851,14 @@ void loop() {
 
     Serial.println("[TELEMETRY PAYLOAD] " + payload);
 
-    if (WiFi.status() == WL_CONNECTED) {
+    if (!deviceToken.isEmpty() && WiFi.status() == WL_CONNECTED) {
       String endpoint = String(BASE_API_URL) + "/api/v1/telemetry";
 
+      WiFiClientSecure transport;
       HTTPClient http;
       http.setTimeout(3500);
-      http.begin(endpoint);
+      transport.setCACert(SOIL_ROOTS);
+      http.begin(transport,endpoint);
       http.addHeader("Content-Type", "application/json");
       http.addHeader("X-API-Key", API_KEY);
 
@@ -790,47 +867,40 @@ void loop() {
       Serial.printf("[HTTP POST] Status code: %d\n", code);
 
       if (code >= 200 && code < 300) {
-        int otaIdx = resp.indexOf("\"remote_command\":\"ota_update");
-        if (otaIdx >= 0) {
-          int    valStart = otaIdx + 18;
-          int    valEnd   = resp.indexOf("\"", valStart);
-          String cmdVal   = (valEnd > valStart) ? resp.substring(valStart, valEnd) : "ota_update";
-          String otaUrl   = String(BASE_API_URL) + "/firmware/esp32s3-latest.bin";
-
-          if (cmdVal.startsWith("ota_update:") && cmdVal.length() > 15) {
-            otaUrl = cmdVal.substring(11);
+        cJSON* root=cJSON_Parse(resp.c_str());
+        if(root){
+          const char* cmd=cJSON_GetStringValue(cJSON_GetObjectItem(root,"remote_command"));
+          const char* id=cJSON_GetStringValue(cJSON_GetObjectItem(root,"command_id"));
+          String action=cmd?cmd:""; runningCommand=id?id:"";
+          bool ring=cJSON_IsTrue(cJSON_GetObjectItem(root,"buzzer_command"));
+          bool save=cJSON_IsTrue(cJSON_GetObjectItem(root,"force_power_save"));
+          cJSON_Delete(root);
+          if(save!=powerSaving && setCpuFrequencyMhz(save?80:240)){
+            powerSaving=save; WiFi.setSleep(save);
           }
-          http.end();
-          performCloudHttpsOta(otaUrl);
-          return;
-        } else if (resp.indexOf("\"remote_command\":\"ring_buzzer\"") >= 0) {
-          ringBuzzerForced();
-        } else if (resp.indexOf("\"remote_command\":\"reset_energy\"") >= 0) {
-          Serial.println("[REMOTE CMD] Mereset akumulasi Wh Coulomb Meter...");
-          coulombMeter.resetCounters();
-        } else if (resp.indexOf("\"remote_command\":\"reboot_mcu\"") >= 0) {
-          Serial.println("[REMOTE CMD] Restart ESP32-S3 dari Dashboard Web...");
-          http.end();
-          delay(250);
-          ESP.restart();
-        } else if (resp.indexOf("\"buzzer_command\":true") >= 0 && !buzzerActive) {
-          updateActiveBuzzer(true);
+          if(runningCommand.length()==36 && lastAck!=runningCommand){
+            if(action=="ota_update"||action.startsWith("ota_update:")){
+              String url=action=="ota_update"?String(BASE_API_URL)+"/firmware/esp32s3-1s6p.bin":action.substring(11);
+              http.end(); transport.stop(); performCloudHttpsOta(url); return;
+            }else if(action=="ring_buzzer"){ringBuzzerForced();acknowledgeCommand();}
+            else if(action=="reset_energy"){coulombMeter.resetCounters();acknowledgeCommand();}
+            else if(action=="reboot_mcu"){acknowledgeCommand();http.end();delay(250);ESP.restart();}
+          }else if(ring && action.isEmpty() && !buzzerActive) updateActiveBuzzer(true);
         }
         http.end();
 
         // Sinkronkan antrean offline SETELAH paket live selesai agar remote_command tidak pernah terlewat
         feedHardwareWatchdog();
-        offlineLogger.flushBatch(endpoint, API_KEY, OFFLINE_SYNC_BATCH_SIZE);
+        transport.stop();
+        offlineLogger.flushBatch(endpoint, API_KEY, OFFLINE_SYNC_BATCH_SIZE,bootId);
       } else {
         http.end();
-        if (isoTs.length() > 0) {
-          offlineLogger.enqueue(payload);
-        }
+        if(!offlineLogger.enqueue(payload)) Serial.println("Antrean tidak siap atau penuh");
       }
     } else {
-      if (isoTs.length() > 0) {
+      {
         Serial.println("[MODEM 4G] Koneksi terputus! Menyimpan ke Offline Logger Flash...");
-        offlineLogger.enqueue(payload);
+        if(!offlineLogger.enqueue(payload)) Serial.println("Antrean tidak siap atau penuh");
       }
     }
   }

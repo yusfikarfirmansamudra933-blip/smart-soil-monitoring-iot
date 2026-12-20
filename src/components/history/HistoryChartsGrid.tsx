@@ -212,10 +212,10 @@ export function HistoryChartsGrid({
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-              4. Grafik Perubahan Battery Voltage 12V ({selectedRange})
+              4. Riwayat Tegangan Baterai ({selectedRange})
             </h3>
             <span className="text-xs text-emerald-500 font-semibold">
-              Baterai 12V 7Ah
+              Volt (V)
             </span>
           </div>
           <div className="h-64 w-full">
@@ -233,7 +233,7 @@ export function HistoryChartsGrid({
                     stroke="#62758f"
                   />
                   <YAxis
-                    domain={[10.5, 14.5]}
+                    domain={["auto", "auto"]}
                     tick={{ fontSize: 11 }}
                     stroke="#62758f"
                   />

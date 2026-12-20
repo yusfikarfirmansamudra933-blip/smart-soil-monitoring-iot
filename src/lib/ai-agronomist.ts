@@ -53,12 +53,12 @@ export function formatLiveSensorContext(
       ? `${latest.soil_temperature}°C`
       : "Sensor Not Connected";
 
-  return `ESP32-S3 Status: Online | Soil pH: ${phText} | Soil Moisture: ${moistureText} | Soil Temperature: ${tempText}`;
+  return `ESP32-S3 Status: Online | Soil pH: ${phText} | Soil Moisture: ${moistureText} | Soil Temperature: ${tempText} | Baterai: ${latest.battery_voltage == null ? "tidak tersedia" : latest.battery_voltage + " V"}`;
 }
 
 /** Memformat ringkasan konfigurasi target tanaman aktif saat ini. */
 export function formatDeviceConfigContext(cfg: SoilDeviceConfig): string {
-  return `Tanaman Aktif: ${cfg.active_crop || "Umum"} | pH Ideal: ${cfg.ph_min_alarm}-${cfg.ph_max_alarm} | Moisture Ideal: ${cfg.moisture_min_alarm}%-${cfg.moisture_max_alarm}% | Suhu Ideal: ${cfg.temp_min_alarm}°C-${cfg.temp_max_alarm}°C`;
+  return `Baterai ${cfg.battery_profile}, alarm di bawah ${cfg.battery_low_alarm} V | Tanaman Aktif: ${cfg.active_crop || "Umum"} | pH Ideal: ${cfg.ph_min_alarm}-${cfg.ph_max_alarm} | Moisture Ideal: ${cfg.moisture_min_alarm}%-${cfg.moisture_max_alarm}% | Suhu Ideal: ${cfg.temp_min_alarm}°C-${cfg.temp_max_alarm}°C`;
 }
 
 /** Memformat petunjuk referensi mesin pakar lokal & spektrum warna piksel daun. */

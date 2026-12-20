@@ -4,6 +4,7 @@
  * ketika baris konfigurasi perangkat belum tersimpan di Supabase.
  */
 
+import { BATTERIES } from "./battery";
 import { SoilDeviceConfig } from "./types";
 
 // ─── Default Device Configuration ───────────────────────────────────────────
@@ -31,14 +32,15 @@ export const DEFAULT_CONFIG: SoilDeviceConfig = {
   dms_raw_wet: 1400,
   ph_cal_offset: 0.0,
 
-  // Ambang Batas Alarm Tanah & Baterai 3S
+  // Ambang Batas Alarm Tanah & Baterai 1S6P
   ph_min_alarm: 5.5,
   ph_max_alarm: 7.5,
   moisture_min_alarm: 30.0,
   moisture_max_alarm: 80.0,
   temp_min_alarm: 18.0,
   temp_max_alarm: 34.0,
-  battery_low_alarm: 10.8,
+  battery_profile: "1S6P",
+  battery_low_alarm: BATTERIES["1S6P"].low,
 
   // Ambang Peringatan Kuota/Pulsa Modem 4G LTE & Active Buzzer
   modem_quota_min_mb: 500,

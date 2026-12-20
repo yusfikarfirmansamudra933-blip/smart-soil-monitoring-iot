@@ -144,7 +144,7 @@ export function RemoteControlPanel({
             type="url"
             value={customOtaUrl}
             onChange={(e) => onCustomOtaUrlChange(e.target.value)}
-            placeholder="Kosongkan untuk pakai firmware terbaru bawaan (/firmware/esp32s3-latest.bin) atau isi URL .bin kustom"
+            placeholder="Kosongkan untuk kanal OTA bawaan perangkat atau isi URL .bin sesuai hardware"
             className="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-indigo-500/30 text-xs"
           />
           <button

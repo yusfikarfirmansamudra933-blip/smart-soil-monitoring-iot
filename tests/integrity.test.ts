@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { freshnessMs } from "../src/lib/freshness";
@@ -7,6 +8,18 @@ import { extractAiDecisionJson, callKeylessCloudAgronomist } from "../src/lib/ai
 import { sendAdminWhatsappNotification } from "../src/lib/whatsapp-notifier";
 import { csvPage } from "../src/components/history/historyExportUtils";
 import { normalizeTelemetryPayload } from "../src/lib/mqtt-bridge";
+test("OTA asli diterima, perubahan satu byte ditolak", () => {
+  const blob = readFileSync("public/firmware/esp32s3-latest.bin");
+  const key = readFileSync("firmware/esp32_smart_soil/update_key.h", "utf8")
+    .split('R"KEY(')[1]
+    .split(')KEY"')[0];
+  const valid = () => verify("sha256", blob.subarray(256), key, blob.subarray(0, 256));
+  assert.equal(blob[256], 233);
+  assert.ok(valid());
+  blob[300] ^= 1;
+  assert.ok(!valid());
+  assert.equal(blob.includes("sk_soil_"), false);
+});
 test("jendela waktu menyesuaikan pengiriman", () => {
   assert.equal(freshnessMs(2), 30000);
   assert.equal(freshnessMs(60), 180000);

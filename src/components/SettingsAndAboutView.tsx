@@ -45,12 +45,12 @@ const HARDWARE_COMPONENTS = [
   {
     no: 2,
     name: "2× Sensor Arus & Tegangan DC INA226",
-    role: "INA226 #1 (I2C 0x40) memantau Panel Surya dan INA226 #2 (I2C 0x41) memantau Baterai (V, A, W).",
+    role: "INA226 panel surya di GPIO 8/9 dan baterai di GPIO 10/11. Keduanya menggunakan alamat 0x40 pada bus terpisah.",
   },
   {
     no: 3,
     name: "Solar Charge Controller CN3791 (MPPT)",
-    role: "Pengatur pengisian daya MPPT dari panel surya ke baterai secara efisien.",
+    role: "Mengisi paket Li-ion 1S6P hingga 4,2 V. Jangan hubungkan baterai 3S ke CN3791.",
   },
   {
     no: 4,
@@ -80,12 +80,12 @@ const HARDWARE_COMPONENTS = [
   {
     no: 9,
     name: "Panel Surya & Baterai Cadangan",
-    role: "Sumber energi terbarukan mandiri untuk operasional 24 jam di lahan pertanian.",
+    role: "Panel 10 Wp dan enam sel 2.000 mAh paralel dengan BMS 1S. Kapasitas nominal 12 Ah atau 44,4 Wh.",
   },
   {
     no: 10,
     name: "DC-DC Converter, Sekering & Distribusi Daya",
-    role: "Regulasi tegangan 5V stabil untuk ESP32-S3 & Modem 4G beserta proteksi arus pendek.",
+    role: "Boost converter menaikkan tegangan baterai 1S ke 5 V untuk ESP32-S3 dan modul pH/DMS. Konsumsi daya dipantau melalui INA226 baterai.",
   },
 ];
 
@@ -326,9 +326,10 @@ Headers:
   "solar_voltage": 16.40,
   "solar_current": 0.48,
   "solar_power": 7.87,
-  "battery_voltage": 12.60,
+  "battery_profile": "1S6P",
+  "battery_voltage": 3.80,
   "battery_current": 0.35,
-  "battery_power": 4.41,
+  "battery_power": 1.33,
   "modem_credit_rp": 8500,
   "buzzer_active": true,
   "sensor_status": {

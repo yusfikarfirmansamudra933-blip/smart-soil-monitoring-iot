@@ -16,7 +16,7 @@ export type PhInterfaceMode = "pending_datasheet" | "analog_adc" | "rs485_modbus
 /** Mode antarmuka komunikasi untuk Driver Sensor Modular DMS / Kelembapan Tanah. */
 export type DmsInterfaceMode = "pending_datasheet" | "analog_adc" | "digital_gpio" | "rs485_modbus";
 
-/** Status pengisian daya baterai 3S melalui modul MPPT CN3791 & sensor INA226. */
+/** Status pengisian daya baterai melalui modul MPPT CN3791 & sensor INA226. */
 export type ChargingState =
   | "Charging"
   | "Battery Full"
@@ -28,6 +28,7 @@ export type ChargingState =
 
 /** Peta status koneksi ketiga sensor tanah utama pada node ESP32-S3. */
 export interface SensorStatusMap {
+  battery_profile?: import("./battery").BatteryProfile;
   ph: SensorConnectionState;
   dms: SensorConnectionState;
   temperature: SensorConnectionState;
@@ -53,12 +54,12 @@ export interface SoilTelemetryRecord {
   soil_temperature: number | null; // °C dari DS18B20 Waterproof (1-Wire)
   hardware_temperature?: number | null; // °C sensor suhu internal chip ESP32-S3
 
-  // Monitoring Energi Baterai — INA226 #2 (I2C 0x41)
+  // Monitoring Energi Baterai — INA226 #2 (Wire1 0x40)
   battery_voltage: number | null;
   battery_current: number | null;
   battery_power: number | null;
   battery_energy_wh?: number | null; // Akumulasi pemakaian energi baterai (Wh)
-  battery_remaining_hours?: number | null; // Estimasi sisa waktu nyala baterai 3S (Jam)
+  battery_remaining_hours?: number | null; // Estimasi sisa waktu nyala baterai (Jam)
 
   // Monitoring Energi Panel Surya — INA226 #1 (I2C 0x40) & CN3791 MPPT
   solar_voltage: number | null;
@@ -138,6 +139,7 @@ export interface SoilDeviceConfig {
   moisture_max_alarm: number;
   temp_min_alarm: number;
   temp_max_alarm: number;
+  battery_profile: import("./battery").BatteryProfile;
   battery_low_alarm: number;
 
   // Ambang Peringatan Pulsa/Kuota Modem 4G & Kontrol Perangkat

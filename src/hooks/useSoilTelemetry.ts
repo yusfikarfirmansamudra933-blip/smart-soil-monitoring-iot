@@ -7,9 +7,10 @@
  * konfigurasi perangkat, dan alarm dengan autentikasi JWT multi-tenant.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getAuthBrowserClient } from "@/lib/auth-client";
+import { effectiveBatteryConfig } from "@/lib/battery";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
 import { freshnessMs } from "@/lib/freshness";
 import { DEFAULT_DEVICE_ID } from "@/lib/supabase";
@@ -484,8 +485,13 @@ export function useSoilTelemetry({
   const activeAlerts = liveAlerts;
   const unacknowledgedCount = activeAlerts.filter((a) => !a.acknowledged).length;
 
+  const reportedProfile = activeLatest?.sensor_status?.battery_profile;
+  const displayConfig = useMemo(
+    () => effectiveBatteryConfig(config, reportedProfile), [config, reportedProfile]
+  );
+
   return {
-    config,
+    config: displayConfig,
     setConfig,
     activeLatest,
     activeHistory,

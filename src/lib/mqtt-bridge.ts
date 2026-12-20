@@ -1,3 +1,4 @@
+import { isBatteryProfile } from "./battery";
 /**
  * @file mqtt-bridge.ts
  * @description Lapisan arsitektur MQTT-Ready untuk Smart Soil Monitoring IoT.
@@ -78,6 +79,8 @@ export function normalizeTelemetryPayload(
   rawPayload: Record<string, unknown>,
   defaultDeviceId = "SOIL-001"
 ): SoilTelemetryRecord {
+  if (rawPayload.battery_profile != null && !isBatteryProfile(rawPayload.battery_profile))
+    throw new Error("Profil baterai tidak valid");
   for (const k of ["power_save_mode", "buzzer_active", "is_demo", "is_offline_sync"]) {
     if (rawPayload[k] != null && typeof rawPayload[k] !== "boolean")
       throw new Error("Boolean tidak valid: " + k);
@@ -128,10 +131,11 @@ export function normalizeTelemetryPayload(
     rawPayload.sensor_status != null &&
     (typeof rawPayload.sensor_status !== "object" ||
       Array.isArray(rawPayload.sensor_status) ||
-      Object.values(rawPayload.sensor_status).some(
-        (v) =>
-          typeof v !== "string" ||
-          !["online", "offline", "not_connected", "uncalibrated"].includes(v)
+      Object.entries(rawPayload.sensor_status).some(([key, v]) =>
+        key === "battery_profile"
+          ? !isBatteryProfile(v)
+          : typeof v !== "string" ||
+            !["online", "offline", "not_connected", "uncalibrated"].includes(v)
       ))
   )
     throw new Error("Status sensor tidak valid");
@@ -149,7 +153,7 @@ export function normalizeTelemetryPayload(
     soil_temperature: parseFiniteNumber(rawPayload.soil_temperature),
     hardware_temperature: parseFiniteNumber(rawPayload.hardware_temperature),
 
-    // Energi Baterai (INA226 #2 - 0x41)
+    // Energi Baterai (INA226 #2 - Wire1 0x40)
     battery_voltage: parseFiniteNumber(rawPayload.battery_voltage),
     battery_current: parseFiniteNumber(rawPayload.battery_current),
     battery_power: parseFiniteNumber(rawPayload.battery_power),
@@ -182,7 +186,13 @@ export function normalizeTelemetryPayload(
     psram_buffer_samples: parseFiniteNumber(rawPayload.psram_buffer_samples),
 
     // Status Koneksi Sensor & Penanda Mode Demo
+    // This JSONB field already accompanies every row, including offline samples.
     sensor_status: {
+      ...(isBatteryProfile(rawPayload.battery_profile)
+        ? { battery_profile: rawPayload.battery_profile }
+        : isBatteryProfile(sensorStatusRaw.battery_profile)
+          ? { battery_profile: sensorStatusRaw.battery_profile }
+          : {}),
       ph: (sensorStatusRaw.ph as SoilTelemetryRecord["sensor_status"]["ph"]) || "not_connected",
       dms: (sensorStatusRaw.dms as SoilTelemetryRecord["sensor_status"]["dms"]) || "not_connected",
       temperature:

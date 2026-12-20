@@ -84,7 +84,8 @@ export function computeSoilHealthScore(params: {
   const phTargetLabel = `${config.ph_min_alarm.toFixed(1)} – ${config.ph_max_alarm.toFixed(1)} pH`;
   const moistTargetLabel = `${config.moisture_min_alarm.toFixed(0)}% – ${config.moisture_max_alarm.toFixed(0)}%`;
   const tempTargetLabel = `${config.temp_min_alarm.toFixed(0)}°C – ${config.temp_max_alarm.toFixed(0)}°C`;
-  const battTargetLabel = `≥ ${config.battery_low_alarm.toFixed(1)} V (3S)`;
+  const series = config.battery_profile === "3S" ? 3 : 1;
+  const battTargetLabel = `≥ ${config.battery_low_alarm.toFixed(1)} V (${config.battery_profile})`;
 
   if (!espOnline || !latest) {
     return {
@@ -205,18 +206,18 @@ export function computeSoilHealthScore(params: {
         ? "Suhu tanah relatif dingin"
         : "Suhu perakaran nyaman bagi mikroba tanah";
 
-  // 4. Sub-skor Kesiapan Energi 3S (Informasi pendukung, tidak memalsukan jika INA226 belum ada)
+  // 4. Sub-skor Kesiapan Energi (Informasi pendukung, tidak memalsukan jika INA226 belum ada)
   const battAvailable =
     latest.battery_voltage !== null && latest.battery_voltage !== undefined;
   const battScore = battAvailable
-    ? latest.battery_voltage! >= config.battery_low_alarm + 0.8
+    ? latest.battery_voltage! >= config.battery_low_alarm + (0.8 * series) / 3
       ? 98
       : latest.battery_voltage! >= config.battery_low_alarm
         ? 80
         : Math.max(
             15,
             Math.round(
-              70 - (config.battery_low_alarm - latest.battery_voltage!) * 45
+              70 - (config.battery_low_alarm - latest.battery_voltage!) * (135 / series)
             )
           )
     : null;
@@ -271,7 +272,7 @@ export function computeSoilHealthScore(params: {
       status: classifySubStatus(battScore),
       note: battAvailable
         ? battScore! >= 80
-          ? "Suplai baterai 3S & MPPT stabil"
+          ? `Tegangan baterai ${config.battery_profile} di atas batas alarm`
           : "Tegangan baterai mulai rendah"
         : "Sensor INA226 baterai belum terpasang",
     },

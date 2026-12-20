@@ -16,6 +16,7 @@ import {
   resolveDeviceId,
 } from "@/lib/api-utils";
 import { requireDeviceAccess } from "@/lib/auth-server";
+import { batterySettings } from "@/lib/battery";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
 import { supabase } from "@/lib/supabase";
 
@@ -68,7 +69,16 @@ function buildValidatedConfigPayload(
     moisture_max_alarm: clampNumber(Number(body.moisture_max_alarm ?? 80), 0, 100),
     temp_min_alarm: clampNumber(Number(body.temp_min_alarm ?? 18), -20, 85),
     temp_max_alarm: clampNumber(Number(body.temp_max_alarm ?? 34), -20, 85),
-    battery_low_alarm: Number(body.battery_low_alarm ?? 10.8),
+    ...(body.battery_profile === undefined && body.battery_low_alarm === undefined
+      ? {}
+      : batterySettings(
+          body.battery_profile === undefined
+            ? Number(body.battery_low_alarm) > 5
+              ? "3S"
+              : "1S6P"
+            : body.battery_profile,
+          body.battery_low_alarm
+        )),
     modem_quota_min_mb: Math.max(0, Number(body.modem_quota_min_mb ?? 500)),
     modem_credit_min_rp: Math.max(0, Number(body.modem_credit_min_rp ?? 10000)),
     buzzer_enabled: Boolean(body.buzzer_enabled ?? true),
@@ -96,6 +106,7 @@ export async function GET(req: NextRequest) {
     const fields = [
       "read_interval_sec",
       "send_interval_sec",
+      "battery_profile",
       "battery_low_alarm",
       "moisture_min_alarm",
       "dms_raw_dry",

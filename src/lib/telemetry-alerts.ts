@@ -128,7 +128,7 @@ export function evaluateModemAndBuzzerState(
 // ─── Automatic Alarm Rules Evaluator ────────────────────────────────────────
 
 /**
- * Mengevaluasi seluruh aturan alarm agronomi, tegangan baterai 3S, sensor terputus,
+ * Mengevaluasi seluruh aturan alarm agronomi, tegangan baterai, sensor terputus,
  * dan peringatan pulsa Modem 4G pada setiap siklus telemetri masuk.
  */
 export function evaluateTelemetryAlerts(params: {
@@ -215,7 +215,7 @@ export function evaluateTelemetryAlerts(params: {
     });
   }
 
-  // 4. Evaluasi Tegangan Baterai 3S (INA226 #2 - 0x41)
+  // 4. Evaluasi Tegangan Baterai (INA226 #2 - Wire1 0x40)
   if (
     normalized.battery_voltage !== null &&
     normalized.battery_voltage < config.battery_low_alarm
@@ -224,7 +224,7 @@ export function evaluateTelemetryAlerts(params: {
       device_id: deviceId,
       alert_type: "battery_low",
       severity: "critical",
-      title: "Baterai 12V Lemah (Battery Low)",
+      title: `Baterai ${config.battery_profile} Lemah (Battery Low)`,
       message: `Tegangan baterai turun ke ${normalized.battery_voltage}V (batas kritis ${config.battery_low_alarm}V).`,
       metric_value: `${normalized.battery_voltage} V`,
       threshold_value: `< ${config.battery_low_alarm} V`,

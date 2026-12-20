@@ -21,6 +21,7 @@ import {
 } from "@/lib/api-utils";
 import { requireDeviceAccess } from "@/lib/auth-server";
 import { freshnessMs } from "@/lib/freshness";
+import { effectiveBatteryConfig } from "@/lib/battery";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
 import { SoilTelemetryRecord } from "@/lib/types";
 
@@ -121,7 +122,7 @@ export async function POST(req: NextRequest) {
       ]);
 
     if (cfgError || latestError) return jsonError("Tidak dapat membaca konteks sensor", 503);
-    const currentCfg = {
+    const storedCfg = {
       ...DEFAULT_CONFIG,
       ...(cfgRow || {}),
       device_id: deviceId,
@@ -130,10 +131,12 @@ export async function POST(req: NextRequest) {
     const devRow = access.device;
     const isDeviceOnline =
       devRow.esp32_status === "online" &&
-      !isTimestampStale(devRow.last_seen, freshnessMs(currentCfg.send_interval_sec)) &&
-      !isTimestampStale(latestRow?.ts, freshnessMs(currentCfg.send_interval_sec));
+      !isTimestampStale(devRow.last_seen, freshnessMs(storedCfg.send_interval_sec)) &&
+      !isTimestampStale(latestRow?.ts, freshnessMs(storedCfg.send_interval_sec));
 
     const latest = (isDeviceOnline ? latestRow : null) as SoilTelemetryRecord | null;
+
+    const currentCfg = effectiveBatteryConfig(storedCfg, latest?.sensor_status?.battery_profile);
 
     // 2. Bangun konteks sensor live & evaluasi pakar lokal
     const sensorContext = formatLiveSensorContext(latest, isDeviceOnline);

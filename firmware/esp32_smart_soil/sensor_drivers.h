@@ -260,15 +260,17 @@ public:
 
       // Integrasi rata-rata aritmatika 64 sampel sepanjang 20.0 ms (64 x 312 us)
       constexpr int N_PH = 64;
+      int low=4095, high=0;
       uint32_t sumRaw = 0;
       for (int i = 0; i < N_PH; i++) {
-        sumRaw += (uint32_t)analogRead(_pinOrPort);
+        int sample=analogRead(_pinOrPort);low=std::min(low,sample);high=std::max(high,sample);sumRaw+=sample;
         if (i + 1 < N_PH) {
           delayMicroseconds(312);
         }
       }
 
       int   raw     = constrain((int)((sumRaw + (N_PH / 2)) / N_PH), 0, 4095);
+      if(raw<=5 || raw>=4090 || high-low>1100 || ((high-low>350 || low<15) && isAnalogPinFloatingPassiveCheck(_pinOrPort))) return res;
       float adc10   = raw / 4.0f;
       float ph      = (-0.0233f * adc10) + 12.698f + _calOffset;
 

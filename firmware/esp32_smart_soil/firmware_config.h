@@ -25,9 +25,10 @@
 // ============================================================================
 // 1. IDENTITAS PERANGKAT, VERSI FIRMWARE, & CLOUD API ENDPOINT
 // ============================================================================
-constexpr const char* FIRMWARE_VERSION   = "v3.4.5-esp32s3-ph-stable";
-constexpr const char* DEVICE_ID          = "SOIL-001";
-constexpr const char* API_KEY            = "sk_soil_001_esp32_4g_key_2026";
+constexpr const char* FIRMWARE_VERSION   = "v4.1.0-1s6p-esp32s3";
+static String deviceIdentity, deviceToken, portalPassword;
+#define DEVICE_ID (deviceIdentity.c_str())
+#define API_KEY (deviceToken.c_str())
 constexpr const char* BASE_API_URL       = "https://smart-soil-monitoring-iot.vercel.app";
 
 constexpr const char* OTA_HOSTNAME       = "smartsoil-esp32s3";
@@ -37,10 +38,10 @@ constexpr const char* SOFTAP_SETUP_SSID  = "SmartSoil-Setup";
 // ============================================================================
 // 2. KREDENSIAL DEFAULT WIFI & MODEM 4G LTE (DAPAT DIUBAH VIA PORTAL HP NVS)
 // ============================================================================
-constexpr const char* MODEM_AP_SSID      = "khusus rakyat miskin";
-constexpr const char* MODEM_AP_PASS      = "00000000";
+constexpr const char* MODEM_AP_SSID = "";
+constexpr const char* MODEM_AP_PASS = "";
 constexpr const char* MODEM_ROUTER_IP    = "auto";
-constexpr const char* MODEM_WEB_PASSWORD = "admin";
+constexpr const char* MODEM_WEB_PASSWORD = "";
 
 // ============================================================================
 // 3. PEMETAAN PIN GPIO ESP32-S3 N16R8 (BEBAS KONFLIK OPI PSRAM GPIO 35/36/37)
@@ -55,8 +56,8 @@ constexpr const char* MODEM_WEB_PASSWORD = "admin";
 // Menggunakan 2 bus I2C independen sehingga kedua modul INA226 dapat memakai alamat default 0x40
 #define PIN_SOLAR_SDA          8     // I2C0 (Wire)  SDA -> INA226 #1 Panel Surya
 #define PIN_SOLAR_SCL          9     // I2C0 (Wire)  SCL -> INA226 #1 Panel Surya
-#define PIN_BATT_SDA           10    // I2C1 (Wire1) SDA -> INA226 #2 Baterai 3S Li-ion
-#define PIN_BATT_SCL           11    // I2C1 (Wire1) SCL -> INA226 #2 Baterai 3S Li-ion
+#define PIN_BATT_SDA           10    // I2C1 (Wire1) SDA -> INA226 #2 Baterai 1S6P Li-ion
+#define PIN_BATT_SCL           11    // I2C1 (Wire1) SCL -> INA226 #2 Baterai 1S6P Li-ion
 #define INA226_DEFAULT_ADDR    0x40  // Alamat I2C default INA226 (atau 0x41 bila jumper A0 disolder)
 
 // Sensor Tanah (1-Wire & ADC1 — Aman digunakan saat WiFi 2.4GHz aktif)
@@ -76,13 +77,20 @@ constexpr float DEFAULT_PH_CAL_OFFSET        = 0.0f;
 constexpr int   DEFAULT_CAP_DRY_ADC          = 2950;
 constexpr int   DEFAULT_CAP_WET_ADC          = 1250;
 
-constexpr float INA226_SHUNT_OHMS            = 0.1f;
-constexpr float INA226_MAX_CURRENT_AMPS      = 0.8f;
-constexpr float BATT_NOMINAL_CAPACITY_WH     = 44.0f;
+// v4.1: U4 and U5 use different physical shunts. Do not flash on R100/3S nodes.
+constexpr float SOLAR_SHUNT_OHMS = 0.100f;
+constexpr float SOLAR_CURRENT_RANGE_A = 0.8f;
+constexpr float BATT_SHUNT_OHMS = 0.010f;
+constexpr float BATT_CURRENT_RANGE_A = 8.0f;  // ADC scale, not a safe operating current
+constexpr float BATT_NOMINAL_CAPACITY_WH = 6 * 2.0f * 3.7f;
+constexpr float BATT_EMPTY_V = 3.20f; // estimation only, not a protection threshold
+constexpr float BATT_FULL_V = 4.20f;
+static_assert(BATT_SHUNT_OHMS * BATT_CURRENT_RANGE_A <= 0.0819175f, "U5 range");
+static_assert(SOLAR_SHUNT_OHMS * SOLAR_CURRENT_RANGE_A <= 0.0819175f, "U4 range");
 
 constexpr float DEFAULT_MODEM_QUOTA_MIN_MB   = 500.0f;
 constexpr float DEFAULT_MODEM_CREDIT_MIN_RP  = 10000.0f;
-constexpr float DEFAULT_BATTERY_LOW_ALARM_V  = 10.8f;
+constexpr float DEFAULT_BATTERY_LOW_ALARM_V  = 3.60f;
 constexpr bool  DEFAULT_BUZZER_ENABLED       = true;
 
 // ============================================================================

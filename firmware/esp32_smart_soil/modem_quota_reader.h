@@ -382,12 +382,14 @@ public:
   ModemQuotaReader(
     ModemSmsSourceMode mode,
     const String& modemHost = "auto",
-    const String& modemPassword = "admin",
+    const String& modemPassword = "",
     HardwareSerial* uart = nullptr
   ) : _mode(mode),
       _modemHost(modemHost),
       _modemPassword(modemPassword),
       _uart(uart) {}
+
+  void setWebPassword(const String& value) { _modemPassword=value; }
 
   void begin() {
     _prefs.begin("soil-modem", true);

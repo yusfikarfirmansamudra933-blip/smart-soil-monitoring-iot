@@ -66,12 +66,13 @@ export function DashboardOverview({
 }: DashboardOverviewProps) {
   // ─── Derived Energy & Modem Buzzer Metrics ────────────────────────────────
 
-  const batteryPct = estimateBatteryPercentage(latest?.battery_voltage ?? null);
+  const batteryPct = estimateBatteryPercentage(latest?.battery_voltage ?? null, config.battery_profile);
   const chargingStatus = determineChargingStatus({
     esp32Online: deviceStatus.esp32_status === "online",
     batteryCurrent: latest?.battery_current ?? null,
     batteryVoltage: latest?.battery_voltage ?? null,
     solarVoltage: latest?.solar_voltage ?? null,
+    batteryProfile: config.battery_profile,
     batteryLowThreshold: config.battery_low_alarm,
     explicitStatus: latest?.charging_status,
   });
@@ -179,13 +180,13 @@ export function DashboardOverview({
           </div>
         </div>
 
-        {/* 4. Status Baterai 3S Li-ion */}
+        {/* 4. Status Baterai Li-ion */}
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-500">
             <BatteryCharging className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] text-slate-500 block">Baterai 3S Li-ion</span>
+            <span className="text-[11px] text-slate-500 block">Baterai {config.battery_profile} Li-ion</span>
             <span className="font-extrabold text-xs">
               {latest?.battery_voltage !== null && latest?.battery_voltage !== undefined
                 ? `${latest.battery_voltage.toFixed(2)}V (${batteryPct ?? 0}%)`

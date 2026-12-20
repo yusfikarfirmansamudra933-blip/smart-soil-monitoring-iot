@@ -380,11 +380,11 @@ export function exportTelemetryToPdf(
               <td>${cfg.temp_min_alarm.toFixed(0)}°C – ${cfg.temp_max_alarm.toFixed(0)}°C</td>
             </tr>
             <tr>
-              <td><strong>Tegangan Baterai 3S Li-ion (INA226)</strong></td>
+              <td><strong>Tegangan Baterai Li-ion (INA226)</strong></td>
               <td>${escapeHtml(battStats.min)}</td>
               <td><strong>${escapeHtml(battStats.avg)}</strong></td>
               <td>${escapeHtml(battStats.max)}</td>
-              <td>≥ ${cfg.battery_low_alarm.toFixed(1)} V</td>
+              <td>Profil aktif ${cfg.battery_profile} · ≥ ${cfg.battery_low_alarm.toFixed(2)} V</td>
             </tr>
           </tbody>
         </table>

@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include "firmware_config.h"
 #include <WiFi.h>
 #include <esp_idf_version.h>
 #include <esp_task_wdt.h>
@@ -16,7 +17,7 @@
  * PROJECT      : Smart Soil Monitoring IoT — ESP32-S3 N16R8 Modular Firmware
  * DESCRIPTION  : 1. Hardware Task Watchdog (WDT Self-Recovery ESP32-S3)
  *                2. Ring Buffer 8MB OPI PSRAM + Trimmed Median-Kalman Filter
- *                3. Coulomb Counting (Wh) & Estimasi Sisa Jam Baterai 3S Li-ion
+ *                3. Coulomb Counting (Wh) & Estimasi Sisa Jam Baterai 1S6P Li-ion
  *                   untuk sistem 2x INA226 + CN3791 MPPT Solar Charge Controller.
  *
  * HARDWARE DEPENDENCIES & MEMORY:
@@ -166,26 +167,25 @@ public:
 };
 
 // ============================================================================
-// 3. COULOMB COUNTING (Wh) & PREDIKTOR WAKTU AKTIF BATERAI 3S2P LI-ION
+// 3. COULOMB COUNTING (Wh) & PREDIKTOR WAKTU AKTIF BATERAI 1S6P LI-ION
 // ============================================================================
-// Spesifikasi referensi paket baterai 3S2P Li-ion 18650:
-// - Rentang tegangan kerja : 9.60V (0% SoC) s/d 12.60V (100% SoC), nominal ~11.1V
-// - Kapasitas energi pakai : ~44.0 Wh (konservatif ~4000mAh @ 11.1V)
+// Spesifikasi referensi paket baterai 1S6P Li-ion 18650:
+// 6 x 2 Ah at 3.7 V. Loaded voltage is an estimate, not BMS protection.
 class CoulombEnergyMeter {
 private:
   Preferences   _prefs;
   bool          _prefsReady     = false;
   float         _solarWh        = 0.0f;
   float         _battUsedWh     = 0.0f;
-  float         _usableCapWh    = 44.0f;
+  float         _usableCapWh    = BATT_NOMINAL_CAPACITY_WH;
   float         _remainingWh    = NAN;
   float         _avgLoadWatts   = 1.2f;
   bool          _socInitialized = false;
   unsigned long _lastPersistMs  = 0;
 
-  static float voltageToSoc3S(float v) {
-    const float minV = 9.60f;
-    const float maxV = 12.60f;
+  static float voltageToSoc1S(float v) {
+    const float minV = BATT_EMPTY_V;
+    const float maxV = BATT_FULL_V;
     float soc = (v - minV) / (maxV - minV);
     if (soc < 0.0f) soc = 0.0f;
     if (soc > 1.0f) soc = 1.0f;
@@ -193,7 +193,7 @@ private:
   }
 
 public:
-  void begin(float nominalPackWh = 44.0f) {
+  void begin(float nominalPackWh = BATT_NOMINAL_CAPACITY_WH) {
     _usableCapWh = nominalPackWh;
     if (_prefs.begin("energy_nvs", false)) {
       _prefsReady = true;
@@ -219,15 +219,14 @@ public:
 
     if (battOk && !isnan(battV) && !isnan(battP)) {
       if (!_socInitialized) {
-        _remainingWh    = voltageToSoc3S(battV) * _usableCapWh;
+        _remainingWh    = voltageToSoc1S(battV) * _usableCapWh;
         _socInitialized = true;
       }
 
-      bool isCharging = (!isnan(solarV) && solarV > (battV + 0.4f) && solarP > 0.2f) ||
-                        (!isnan(battI) && battI < -0.02f);
+      bool isCharging = battI < -0.02f;
 
       float absPower = fabs(battP);
-      if (!isCharging && absPower > 0.02f) {
+      if (battI > 0.02f && absPower > 0.02f) {
         _battUsedWh   += absPower * dtHours;
         _remainingWh  -= absPower * dtHours;
         _avgLoadWatts  = (0.98f * _avgLoadWatts) + (0.02f * absPower);
@@ -235,13 +234,13 @@ public:
         _remainingWh += absPower * dtHours * 0.92f;  // Efisiensi pengisian sel Li-ion
       }
 
-      // Koreksi lembut drift Coulomb Counting terhadap batas tegangan 3S Li-ion
-      if (battV >= 12.52f) {
+      // Koreksi lembut drift Coulomb Counting terhadap batas tegangan 1S6P Li-ion
+      if (battV >= BATT_FULL_V) {
         _remainingWh = _usableCapWh;
-      } else if (battV <= 9.65f) {
+      } else if (battV <= BATT_EMPTY_V) {
         _remainingWh = 0.0f;
       } else {
-        float vWh    = voltageToSoc3S(battV) * _usableCapWh;
+        float vWh    = voltageToSoc1S(battV) * _usableCapWh;
         _remainingWh = (0.9995f * _remainingWh) + (0.0005f * vWh);
       }
 

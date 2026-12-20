@@ -14,6 +14,7 @@
 		(layer "F.Fab")
 		(effects (font (size 1.0 1.0) (thickness 0.15)))
 	)
+	(attr through_hole)
 	(fp_rect (start -13.40 -5.30) (end 13.40 5.30)
 		(stroke (width 0.15) (type solid)) (fill no) (layer "F.SilkS"))
 	(fp_rect (start -13.80 -5.70) (end 13.80 5.70)

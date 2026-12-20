@@ -17,6 +17,7 @@ import {
   jsonOk,
   resolveDeviceId,
 } from "@/lib/api-utils";
+import { effectiveBatteryConfig } from "@/lib/battery";
 import { DEFAULT_CONFIG } from "@/lib/default-config";
 import { normalizeTelemetryPayload } from "@/lib/mqtt-bridge";
 import { determineChargingStatus } from "@/lib/sensor-drivers";
@@ -97,7 +98,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const config: SoilDeviceConfig = ctx.config
+    const savedConfig: SoilDeviceConfig = ctx.config
       ? { ...DEFAULT_CONFIG, ...ctx.config, device_id: deviceId }
       : { ...DEFAULT_CONFIG, device_id: deviceId };
 
@@ -122,6 +123,7 @@ export async function POST(req: NextRequest) {
 
     // 3. Normalisasi payload, kalibrasi sensor modular, energi & status buzzer
     const normalized = normalizeTelemetryPayload(body, deviceId);
+    const config = effectiveBatteryConfig(savedConfig, normalized.sensor_status.battery_profile);
     const isHistoricalSync =
       isOfflineSync ||
       normalized.is_demo ||
@@ -133,6 +135,7 @@ export async function POST(req: NextRequest) {
       batteryCurrent: normalized.battery_current,
       batteryVoltage: normalized.battery_voltage,
       solarVoltage: normalized.solar_voltage,
+      batteryProfile: config.battery_profile,
       batteryLowThreshold: config.battery_low_alarm,
       explicitStatus: normalized.charging_status,
     });

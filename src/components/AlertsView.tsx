@@ -6,6 +6,7 @@
  * sisa kuota/pulsa Modem 4G), formulir batas alarm, dan riwayat kejadian alarm.
  */
 
+import { BATTERIES, isBatteryProfile } from "@/lib/battery";
 import React, { useState } from "react";
 import { AlertTriangle, Bell, CheckCircle2, Save, Sliders } from "lucide-react";
 
@@ -44,6 +45,7 @@ export function AlertsView({
     moisture_max_alarm: config.moisture_max_alarm,
     temp_min_alarm: config.temp_min_alarm,
     temp_max_alarm: config.temp_max_alarm,
+    battery_profile: config.battery_profile,
     battery_low_alarm: config.battery_low_alarm,
   });
   const quotaMinMb = config.modem_quota_min_mb ?? 500;
@@ -126,7 +128,7 @@ export function AlertsView({
     },
     {
       id: "battery_low",
-      name: "6. Baterai 12V Lemah",
+      name: `6. Baterai ${form.battery_profile} Lemah`,
       limit: `< ${form.battery_low_alarm} V`,
       triggered:
         latest?.battery_voltage !== null &&
@@ -350,11 +352,39 @@ export function AlertsView({
               />
             </div>
 
-            <div className="col-span-2">
-              <label className="block font-semibold mb-1">Batas Baterai Lemah (Volt)</label>
+            <div>
+              <label htmlFor="pack" className="block font-semibold mb-1">
+                Profil baterai
+              </label>
+              <select
+                id="pack"
+                value={form.battery_profile}
+                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                onChange={(e) => {
+                  const profile = e.target.value;
+                  if (isBatteryProfile(profile))
+                    setForm({
+                      ...form,
+                      battery_profile: profile,
+                      battery_low_alarm: BATTERIES[profile].low,
+                    });
+                }}
+              >
+                <option value="1S6P">1S6P · 3,7 V · 12 Ah</option>
+                <option value="3S">3S · 11,1 V</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="battery-low" className="block font-semibold mb-1">
+                Batas baterai lemah (V)
+              </label>
               <input
+                id="battery-low"
                 type="number"
-                step="0.1"
+                required
+                min={BATTERIES[form.battery_profile].minAlarm}
+                max={BATTERIES[form.battery_profile].maxAlarm}
+                step="0.01"
                 value={form.battery_low_alarm}
                 onChange={(e) =>
                   setForm({

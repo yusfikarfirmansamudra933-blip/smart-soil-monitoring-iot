@@ -58,6 +58,23 @@ grant usage on schema auth to authenticated;`);
       );
       continue;
     }
+    if (file.endsWith("battery_profiles.sql")) {
+      await db.exec(`
+        insert into soil_devices(device_id,api_key,claim_pin) values ('HIST-3S',repeat('z',36),'718112');
+        insert into soil_device_configs(device_id,battery_low_alarm) values('HIST-3S',10.7);
+        insert into soil_telemetry(device_id,ts,battery_voltage) values('HIST-3S',now(),12.1);
+      `);
+      const migration = fs.readFileSync("supabase/migrations/" + file, "utf8");
+      await db.exec(migration);
+      await db.exec(migration);
+      const legacy = await db.query(`
+        select battery_profile, battery_low_alarm::text low, battery_voltage::text v
+        from soil_device_configs join soil_telemetry using(device_id) where device_id='HIST-3S'
+      `);
+      assert.deepEqual(legacy.rows, [{ battery_profile: "3S", low: "10.7", v: "12.1" }]);
+      await db.exec("delete from soil_devices where device_id='HIST-3S'");
+      continue;
+    }
     await db.exec(fs.readFileSync("supabase/migrations/" + file, "utf8"));
   }
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
@@ -69,6 +86,27 @@ grant usage on schema auth to authenticated;`);
   assert.equal((await one("select count(*)::int as n from soil_take_wa()")).n, 0);
   const { api_key: key } = await one("select api_key from soil_devices where device_id='SOIL-001'");
   assert.ok(key.length >= 32);
+  assert.deepEqual(
+    await one(
+      "select battery_profile,battery_low_alarm::text low from soil_device_configs where device_id='SOIL-001'"
+    ),
+    { battery_profile: "3S", low: "10.8" }
+  );
+  await db.exec(`
+    insert into soil_devices(device_id,api_key,claim_pin) values ('NEW-1S',repeat('w',36),'718113');
+    insert into soil_device_configs(device_id) values('NEW-1S');
+  `);
+  assert.deepEqual(
+    await one("select battery_profile,battery_low_alarm::text low from soil_device_configs where device_id='NEW-1S'"),
+    { battery_profile: "1S6P", low: "3.6" }
+  );
+  const sample = await one(`select device_api_commit_telemetry(
+    p_device_id=>'NEW-1S',p_api_key=>repeat('w',36),
+    p_telemetry=>'{"sample_id":"V4","battery_voltage":3.7,"battery_current":-1.25,"sensor_status":{"battery_profile":"1S6P"}}',
+    p_device_update=>'{}',p_alerts=>'[]',p_skip_device_update=>false,p_command_ack=>null) result`);
+  assert.equal(sample.result.data.sensor_status.battery_profile, "1S6P");
+  assert.equal(sample.result.data.battery_current, -1.25);
+  await db.exec("delete from soil_devices where device_id='NEW-1S'");
   const rpc = async (id, offline = false, ack = null, alerts = [], demo = false) =>
     (
       await one(

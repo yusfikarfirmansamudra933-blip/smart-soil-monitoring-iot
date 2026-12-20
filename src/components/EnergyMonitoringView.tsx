@@ -3,7 +3,7 @@
 /**
  * Komponen Utama: EnergyMonitoringView
  * Memantau 12 parameter kelistrikan & Coulomb Counting dari 2× Sensor INA226
- * (0x40 Panel Surya & 0x41 Baterai 3S) + CN3791 MPPT Solar Charge Controller.
+ * (0x40 pada Wire dan Wire1) + CN3791 MPPT Solar Charge Controller.
  * Menampilkan "Not Available" secara jujur apabila sensor belum mengirim data.
  */
 
@@ -87,7 +87,7 @@ export function EnergyMonitoringView({
   const batteryPower = esp32Online ? (latest?.battery_power ?? null) : null;
   const batteryEnergyWh = esp32Online ? (latest?.battery_energy_wh ?? null) : null;
   const batteryRemainingHours = esp32Online ? (latest?.battery_remaining_hours ?? null) : null;
-  const batteryPct = estimateBatteryPercentage(batteryVoltage);
+  const batteryPct = estimateBatteryPercentage(batteryVoltage, config.battery_profile);
 
   const solarVoltage = esp32Online ? (latest?.solar_voltage ?? null) : null;
   const solarCurrent = esp32Online ? (latest?.solar_current ?? null) : null;
@@ -99,6 +99,7 @@ export function EnergyMonitoringView({
     batteryCurrent,
     batteryVoltage,
     solarVoltage,
+    batteryProfile: config.battery_profile,
     batteryLowThreshold: config.battery_low_alarm,
     explicitStatus: latest?.charging_status,
   });
@@ -124,9 +125,12 @@ export function EnergyMonitoringView({
             </h2>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Spesifikasi Daya: 2× INA226 (Solar <code>0x40</code> &amp; Baterai <code>0x41</code>) •
-            CN3791 MPPT Solar Charge Controller • Panel Surya • Baterai • Sekering &amp; Distribusi
-            Daya
+            {config.battery_profile === "1S6P"
+              ? "Li-ion 1S6P • 12 Ah • 44,4 Wh nominal • CN3791 • Boost 5 V"
+              : "Li-ion 3S • 11,1 V nominal"}
+            <br />
+            INA226 surya di Wire dan baterai di Wire1 • Alamat 0x40 • Alarm di bawah{" "}
+            {config.battery_low_alarm.toFixed(2)} V
           </p>
         </div>
 
@@ -151,7 +155,7 @@ export function EnergyMonitoringView({
         {/* 1. Tegangan Baterai */}
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>1. Tegangan Baterai 3S</span>
+            <span>1. Tegangan Baterai {config.battery_profile}</span>
             <Battery className="w-4 h-4 text-emerald-500" />
           </div>
           {formatMetric(batteryVoltage, "V")}
@@ -160,7 +164,7 @@ export function EnergyMonitoringView({
         {/* 2. Estimasi Persentase Baterai */}
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>2. Kapasitas Baterai</span>
+            <span>2. Estimasi dari tegangan</span>
             <BatteryFull className="w-4 h-4 text-emerald-500" />
           </div>
           {batteryPct !== null ? (
@@ -191,10 +195,10 @@ export function EnergyMonitoringView({
           )}
         </div>
 
-        {/* 3. Arus Baterai */}
+        {/* 3. Arus Baterai (− saat mengisi) */}
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>3. Arus Baterai</span>
+            <span>3. Arus Baterai (− saat mengisi)</span>
             <Zap className="w-4 h-4 text-emerald-500" />
           </div>
           {formatMetric(batteryCurrent, "A")}
@@ -316,12 +320,12 @@ export function EnergyMonitoringView({
         <div className="flex items-center justify-between">
           <div>
             <h3 className="font-bold text-base text-slate-900 dark:text-white">
-              Grafik Riwayat Tegangan Baterai 3S
+              Riwayat Tegangan Baterai
             </h3>
           </div>
         </div>
         <div className="h-64 w-full">
-          {chartData.length > 0 && batteryVoltage !== null ? (
+          {chartData.some((point) => point.battery_voltage != null) ? (
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData}>
                 <defs>
@@ -332,7 +336,7 @@ export function EnergyMonitoringView({
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#3a4a61" opacity={0.2} />
                 <XAxis dataKey="time" tick={{ fontSize: 11 }} stroke="#62758f" />
-                <YAxis domain={[10.5, 14.5]} tick={{ fontSize: 11 }} stroke="#62758f" />
+                <YAxis domain={["auto", "auto"]} tick={{ fontSize: 11 }} stroke="#62758f" />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "#202c3d",

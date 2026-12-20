@@ -180,7 +180,7 @@ static const char PORTAL_INDEX_HTML[] PROGMEM = R"rawliteral(
           <span class="val" id="htemp">{{HW_TEMP}}</span>
         </div>
         <div class="box">
-          <span class="lbl">Baterai 3S</span>
+          <span class="lbl">Baterai 1S6P (12 Ah)</span>
           <span class="val" id="batt">{{BATT_V}}</span>
         </div>
         <div class="box">
@@ -300,6 +300,10 @@ private:
 
   String _ssid;
   String _pass;
+  bool uploadOK=false;
+  bool authorized(){
+    return _server.authenticate("admin",portalPassword.c_str());
+  }
   float  _phOffset = 0.0f;
   int    _capDry   = 2950;
   int    _capWet   = 1250;
@@ -360,7 +364,7 @@ private:
     html.replace("{{SOLAR_WH}}",      fmtFloatOrNa(_live.solarWh, 2, "Wh", "Not Available"));
     html.replace("{{OFFLINE_QUEUE}}", String(_live.pendingOffline) + " data");
     html.replace("{{WIFI_SSID}}",     escapeHtmlAttr(_ssid));
-    html.replace("{{WIFI_PASS}}",     escapeHtmlAttr(_pass));
+    html.replace("{{WIFI_PASS}}",     "");
     html.replace("{{PH_OFFSET}}",     String(_phOffset, 2));
     html.replace("{{CAP_DRY}}",       String(_capDry));
     html.replace("{{CAP_WET}}",       String(_capWet));
@@ -393,7 +397,7 @@ private:
     IPAddress netMsk(255, 255, 255, 0);
     WiFi.softAPConfig(apIp, apIp, netMsk);
 
-    bool ok = WiFi.softAP(_apSsid, nullptr, channel, 0, 4);
+    bool ok = WiFi.softAP(_apSsid, portalPassword.c_str(), channel, 0, 4);
     _dns.start(53, "*", apIp);
 
     _apActive    = true;
@@ -422,6 +426,7 @@ private:
   void setupRoutes() {
     // Halaman Utama Dashboard Lokal & Konfigurasi
     _server.on("/", HTTP_GET, [this]() {
+      if (!authorized()) { _server.requestAuthentication(DIGEST_AUTH); return; }
       _server.send(200, "text/html", renderIndexPage());
     });
 
@@ -430,7 +435,8 @@ private:
       "/update",
       HTTP_POST,
       [this]() {
-        bool ok = !Update.hasError();
+      if (!authorized()) { _server.requestAuthentication(DIGEST_AUTH); return; }
+        bool ok = uploadOK; uploadOK=false;
         _server.sendHeader("Connection", "close");
         _server.send(200, "text/html", ok ? PORTAL_OTA_SUCCESS_HTML : PORTAL_OTA_FAIL_HTML);
         delay(400);
@@ -441,20 +447,24 @@ private:
         }
       },
       [this]() {
+        if (!authorized()) return;
         HTTPUpload& upload = _server.upload();
+        if(upload.status==UPLOAD_FILE_ABORTED){signedOta.abort();uploadOK=false;esp_task_wdt_add(NULL);return;}
         if (upload.status == UPLOAD_FILE_START) {
           Serial.printf("[PORTAL OTA] Mulai menerima file: %s\n", upload.filename.c_str());
           esp_task_wdt_delete(NULL);
           WiFi.setSleep(false);
-          if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+          uploadOK=false;
+          if (!signedOta.begin(0)) {
             Update.printError(Serial);
           }
         } else if (upload.status == UPLOAD_FILE_WRITE) {
-          if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+          if (!signedOta.write(upload.buf, upload.currentSize)) {
             Update.printError(Serial);
           }
         } else if (upload.status == UPLOAD_FILE_END) {
-          if (Update.end(true)) {
+          uploadOK=signedOta.finish();
+          if (uploadOK) {
             Serial.printf("[PORTAL OTA] Sukses menulis %u bytes! Siap reboot...\n", upload.totalSize);
           } else {
             Update.printError(Serial);
@@ -465,6 +475,7 @@ private:
 
     // Endpoint JSON Data Sensor Real-Time (/api/live)
     _server.on("/api/live", HTTP_GET, [this]() {
+      if (!authorized()) { _server.requestAuthentication(DIGEST_AUTH); return; }
       String j = "{";
       j += "\"ph\":"    + (isnan(_live.soilPh)       ? "null" : "\"" + String(_live.soilPh, 2)       + " pH\"")  + ",";
       j += "\"moist\":" + (isnan(_live.soilMoisture) ? "null" : "\"" + String(_live.soilMoisture, 1) + " %\"")   + ",";
@@ -479,13 +490,14 @@ private:
 
     // Endpoint Simpan Kredensial WiFi / Modem 4G ke NVS (/save-wifi)
     _server.on("/save-wifi", HTTP_POST, [this]() {
+      if (!authorized()) { _server.requestAuthentication(DIGEST_AUTH); return; }
       String newSsid = _server.arg("ssid");
       String newPass = _server.arg("pass");
       newSsid.trim();
 
       if (newSsid.length() > 0) {
         _ssid = newSsid;
-        _pass = newPass;
+        if(newPass.length()) _pass = newPass;
         _prefs.putString("ssid", _ssid);
         _prefs.putString("pass", _pass);
 
@@ -504,6 +516,7 @@ private:
 
     // Endpoint Simpan Parameter Kalibrasi Sensor ke NVS (/save-cal)
     _server.on("/save-cal", HTTP_POST, [this]() {
+      if (!authorized()) { _server.requestAuthentication(DIGEST_AUTH); return; }
       _phOffset = _server.arg("ph_off").toFloat();
       _capDry   = _server.arg("dry").toInt();
       _capWet   = _server.arg("wet").toInt();
@@ -521,6 +534,7 @@ private:
 
     // Redirect Captive Portal Otomatis untuk Android / iOS / Windows
     _server.onNotFound([this]() {
+      if (!authorized()) { _server.requestAuthentication(DIGEST_AUTH); return; }
       String targetHost = _apActive ? String("192.168.4.1") : WiFi.localIP().toString();
       _server.sendHeader("Location", "http://" + targetHost + "/");
       _server.send(302, "text/plain", "");

@@ -1,0 +1,3 @@
+(sym_lib_table (version 7)
+  (lib (name "SmartSoil")(type "KiCad")(uri "${KIPRJMOD}/SmartSoil.kicad_sym")(options "")(descr "Smart Soil"))
+)

@@ -12,7 +12,7 @@ ROOT_UUID = "9d4111a0-5f10-4c92-a811-701000000001"
 COMPONENTS = [
     # --- BLOCK 1: SOLAR INPUT, TOP-SIDE SCHOTTKY DIODE, FUSE, INA226 #1, & CN3791 MPPT ---
     {
-        "ref": "J_SOLAR",
+        "ref": "J1",
         "val": "SOLAR_IN_KF301",
         "fp": "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",
         "at": (38.10, 50.80),
@@ -24,9 +24,9 @@ COMPONENTS = [
     },
     {
         "ref": "D1",
-        "val": "SS34/1N5822_TOP",
+        "val": "1N5822",
         "fp": "Diode_THT:D_DO-201AD_P12.70mm_Horizontal",
-        "at": (83.82, 48.26),
+        "at": (96.52, 48.26),
         "box": (12.70, 7.62),
         "pins": [
             ("2", "A", "left", 0.0, "SOLAR_RAW"),
@@ -35,9 +35,9 @@ COMPONENTS = [
     },
     {
         "ref": "F1",
-        "val": "FUSE_SOLAR_3A",
+        "val": "FUSE_SOLAR_1A",
         "fp": "SmartSoil:Fuseholder_BLX_A_5x20mm",
-        "at": (129.54, 48.26),
+        "at": (157.48, 48.26),
         "box": (12.70, 7.62),
         "pins": [
             ("1", "IN", "left", 0.0, "SOLAR_DIODE"),
@@ -46,7 +46,7 @@ COMPONENTS = [
     },
     {
         "ref": "U4",
-        "val": "INA226_SOLAR_0x40",
+        "val": "INA226_SOLAR_R100",
         "fp": "SmartSoil:Module_INA226_CJMCU",
         "at": (83.82, 88.90),
         "box": (20.32, 25.40),
@@ -63,23 +63,21 @@ COMPONENTS = [
     },
     {
         "ref": "U3",
-        "val": "CN3791_MPPT_3S",
+        "val": "CN3791_1S_4V2",
         "fp": "SmartSoil:Module_CN3791_MPPT",
-        "at": (154.94, 88.90),
+        "at": (170.18, 88.90),
         "box": (20.32, 22.86),
         "pins": [
             ("1", "VIN", "left", 6.35, "SOLAR_MPPT"),
             ("2", "GND1", "left", 1.27, "GND"),
             ("3", "GND2", "left", -3.81, "GND"),
             ("4", "BAT", "right", 6.35, "BATT_SYS"),
-            ("5", "BAT_J", "right", 1.27, "BATT_SYS"),
-            ("6", "GND_J", "right", -3.81, "GND"),
         ],
     },
-    # --- BLOCK 2: 3S BATTERY INPUT, FUSE, INA226 #2, & MAIN POWER SWITCH ---
+    # --- BLOCK 2: 1S6P PROTECTED PACK, FUSE, INA226 #2, & MAIN POWER SWITCH ---
     {
-        "ref": "J_BATT",
-        "val": "BATT_3S_KF301",
+        "ref": "J2",
+        "val": "BATT_1S6P_KF301",
         "fp": "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",
         "at": (38.10, 149.86),
         "box": (10.16, 10.16),
@@ -101,8 +99,8 @@ COMPONENTS = [
     },
     {
         "ref": "U5",
-        "val": "INA226_BATT_0x40",
-        "fp": "SmartSoil:Module_INA226_CJMCU",
+        "val": "INA226_BATT_R010",
+        "fp": "SmartSoil:Module_INA226_R010",
         "at": (83.82, 187.96),
         "box": (20.32, 25.40),
         "pins": [
@@ -118,21 +116,20 @@ COMPONENTS = [
     },
     {
         "ref": "SW1",
-        "val": "MAIN_SWITCH",
-        "fp": "Button_Switch_THT:SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm",
+        "val": "SPST_EXT_5A_DC",
+        "fp": "SmartSoil:Terminal_Ext_SW_P3.50",
         "at": (154.94, 152.40),
         "box": (12.70, 12.70),
         "pins": [
-            ("1", "NC", "left", -2.54, None),
-            ("2", "COM", "left", 2.54, "BATT_SYS"),
-            ("3", "ON", "right", 2.54, "BATT_SW"),
+            ("1", "COM", "left", 2.54, "BATT_SYS"),
+            ("2", "ON", "right", 2.54, "BATT_SW"),
         ],
     },
-    # --- BLOCK 3: LM2596 12V->5V BUCK REGULATOR & FILTER CAPACITORS ---
+    # --- BLOCK 3: 1S->5V BOOST REGULATOR & FILTER CAPACITORS ---
     {
         "ref": "U2",
-        "val": "LM2596_5V_BUCK",
-        "fp": "SmartSoil:Module_LM2596_Buck",
+        "val": "BOOST_1S_5V",
+        "fp": "SmartSoil:Boost_5V_Wire",
         "at": (83.82, 246.38),
         "box": (20.32, 17.78),
         "pins": [
@@ -237,14 +234,14 @@ COMPONENTS = [
             ("39", "GPIO48", "right", -13.97, None),
             ("40", "GPIO47", "right", -16.51, None),
             ("41", "GPIO21", "right", -19.05, "BUZZER_GPIO"),
-            ("42", "GPIO20", "right", -21.59, "USB_DP"),
-            ("43", "GPIO19", "right", -24.13, "USB_DM"),
+            ("42", "GPIO20", "right", -21.59, None),
+            ("43", "GPIO19", "right", -24.13, None),
             ("44", "GND_R3", "right", -26.67, "GND"),
         ],
     },
-    # --- BLOCK 5: 3 SOIL SENSOR CONNECTORS + ACTIVE BUZZER + USB CAM & ADS1115 EXPANSION ---
+    # --- BLOCK 5: 3 SOIL SENSOR CONNECTORS + ACTIVE BUZZER & ADS1115 EXPANSION ---
     {
-        "ref": "J_PH_DMS",
+        "ref": "J4",
         "val": "SOIL_PH_DMS_5P",
         "fp": "Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical",
         "at": (355.60, 55.88),
@@ -258,7 +255,7 @@ COMPONENTS = [
         ],
     },
     {
-        "ref": "J_MOIST",
+        "ref": "J5",
         "val": "CAP_MOISTURE_3P",
         "fp": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
         "at": (355.60, 93.98),
@@ -270,7 +267,7 @@ COMPONENTS = [
         ],
     },
     {
-        "ref": "J_TEMP",
+        "ref": "J6",
         "val": "DS18B20_3P",
         "fp": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
         "at": (355.60, 129.54),
@@ -296,7 +293,7 @@ COMPONENTS = [
         "ref": "R2",
         "val": "47R_Buzzer",
         "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
-        "at": (335.28, 185.42),
+        "at": (318.77, 185.42),
         "box": (12.70, 7.62),
         "pins": [
             ("1", "1", "left", 0.0, "BUZZER_GPIO"),
@@ -315,23 +312,10 @@ COMPONENTS = [
         ],
     },
     {
-        "ref": "J_CAM",
-        "val": "USB_CAM_OTG_4P",
-        "fp": "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical",
-        "at": (355.60, 220.98),
-        "box": (17.78, 15.24),
-        "pins": [
-            ("1", "5V", "left", 3.81, "+5V"),
-            ("2", "D-", "left", 1.27, "USB_DM"),
-            ("3", "D+", "left", -1.27, "USB_DP"),
-            ("4", "GND", "left", -3.81, "GND"),
-        ],
-    },
-    {
-        "ref": "J_I2C",
+        "ref": "J7",
         "val": "ADS1115_I2C_4P",
         "fp": "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",
-        "at": (355.60, 254.00),
+        "at": (246.38, 220.98),
         "box": (17.78, 15.24),
         "pins": [
             ("1", "3V3", "left", 3.81, "+3V3"),
@@ -341,6 +325,20 @@ COMPONENTS = [
         ],
     },
 ]
+
+
+# Accessible test pads, no assembly required.
+for i, net in enumerate(("GND", "+5V", "BATT_SYS"), 1):
+    COMPONENTS.append({
+        "ref": f"TP{i}", "val": "TEST_" + net,
+        "fp": "TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm",
+        "at": (33.02, 165.10 + i * 15.24), "box": (10.16, 5.08),
+        "pins": [("1", "TP", "right", 0.0, net)],
+    })
+
+
+def symbol_uuid(ref):
+    return str(uuid.uuid5(uuid.UUID(ROOT_UUID), ref))
 
 
 def u():
@@ -407,7 +405,7 @@ def generate_schematic():
         lib_syms.append(f"""\t\t(symbol "{sym_name}"
 \t\t\t(pin_names (offset 0.8))
 \t\t\t(exclude_from_sim no)
-\t\t\t(in_bom yes)
+\t\t\t(in_bom {"no" if ref.startswith("TP") else "yes"})
 \t\t\t(on_board yes)
 \t\t\t(property "Reference" "{ref[0]}" (at 0 {bh/2.0 + 2.0:.2f} 0) (effects (font (size 1.27 1.27))))
 \t\t\t(property "Value" "{val}" (at 0 {-(bh/2.0 + 2.0):.2f} 0) (effects (font (size 1.1 1.1))))
@@ -425,14 +423,14 @@ def generate_schematic():
 \t\t)""")
 
         sym_instances.append(f"""\t(symbol
-\t\t(lib_id "{sym_name}")
+\t\t(lib_id "SmartSoil:{sym_name}")
 \t\t(at {cx:.2f} {cy:.2f} 0)
 \t\t(unit 1)
 \t\t(exclude_from_sim no)
-\t\t(in_bom yes)
+\t\t(in_bom {"no" if ref.startswith("TP") else "yes"})
 \t\t(on_board yes)
 \t\t(dnp no)
-\t\t(uuid "{u()}")
+\t\t(uuid "{symbol_uuid(ref)}")
 \t\t(property "Reference" "{ref}" (at {cx:.2f} {cy - bh/2.0 - 2.5:.2f} 0) (effects (font (size 1.27 1.27) (bold yes))))
 \t\t(property "Value" "{val}" (at {cx:.2f} {cy + bh/2.0 + 2.5:.2f} 0) (effects (font (size 1.1 1.1))))
 \t\t(property "Footprint" "{fp}" (at {cx:.2f} {cy:.2f} 0) (hide yes) (effects (font (size 1.27 1.27))))
@@ -448,13 +446,24 @@ def generate_schematic():
 \t\t)
 \t)""")
 
+    from pathlib import Path
+    root = Path(BASE_DIR)
+    (root / "SmartSoil.kicad_sym").write_text(
+        '(kicad_symbol_lib (version 20250901) (generator "kicad_symbol_editor")\n'
+        + "\n".join(lib_syms) + "\n)\n", encoding="utf8")
+    (root / "sym-lib-table").write_text(
+        '(sym_lib_table (version 7)\n  (lib (name "SmartSoil")(type "KiCad")(uri "${KIPRJMOD}/SmartSoil.kicad_sym")(options "")(descr "Smart Soil"))\n)\n', encoding="utf8")
+    lib_syms = [sym.replace('(symbol "', '(symbol "SmartSoil:', 1) for sym in lib_syms]
     # Section title texts
     notes = [
-        (22.0, 30.0, "1. PANEL SURYA + DIODA ATAS (D1) + SEKERING F1 + INA226 SOLAR + CN3791 MPPT"),
-        (22.0, 132.0, "2. BATERAI 3S 12V + SEKERING F2 + INA226 BATERAI + SAKLAR UTAMA SW1"),
-        (52.0, 224.0, "3. REGULATOR STEP-DOWN LM2596 (12V -> 5.0V) & KAPASITOR FILTER"),
-        (205.0, 74.0, "4. MIKROKONTROLER UTAMA ESP32-S3-DevKitC-1 N16R8 (16MB FLASH / 8MB PSRAM)"),
-        (312.0, 35.0, "5. 3 KONEKTOR SENSOR TANAH + ACTIVE BUZZER + SOKET USB CAM & ADS1115"),
+        (22.0, 121.0, "J2: P+ / P- BMS 1S EKSTERNAL   |   6 x 2000 mAh / 44.4 Wh   |   SW1: SPST EKSTERNAL"),
+        (22.0, 115.0, "U3: 1S MAKS. 4.2 V   |   U2: A + B TERBUKA. UKUR 5 V SEBELUM MEMASANG U1."),
+        (22.0, 30.0, "1. PANEL SURYA, PROTEKSI DAN PENGUKURAN / CN3791"),
+        (22.0, 132.0, "2. BATERAI 1S6P, SEKERING, INA226 DAN SAKELAR"),
+        (22.0, 224.0, "3. BOOST 5 V DAN FILTER"),
+        (210.0, 194.0, "6. EKSPANSI ADS1115 / I2C0"),
+        (205.0, 74.0, "4. ESP32-S3-DevKitC-1 / N16R8"),
+        (312.0, 35.0, "5. SENSOR TANAH DAN BUZZER"),
     ]
     note_sexpr = [
         f'\t(text "{txt}" (exclude_from_sim no) (at {tx:.2f} {ty:.2f} 0) (effects (font (size 1.8 1.8) (bold yes)) (justify left)) (uuid "{u()}"))'
@@ -468,12 +477,12 @@ def generate_schematic():
 \t(uuid "{ROOT_UUID}")
 \t(paper "A3")
 \t(title_block
-\t\t(title "Smart Soil Monitoring IoT - Compact All-Top PCB (100x95 mm)")
-\t\t(date "2026-11-29")
-\t\t(rev "v3.3")
+\t\t(title "Smart Soil / 100 x 95 mm / PROTOTYPE")
+\t\t(date "2026-12-20")
+\t\t(rev "v4.1")
 \t\t(company "Smart Soil Plant Monitoring Project")
-\t\t(comment 1 "MCU: ESP32-S3 N16R8 | Energy: 2x INA226 + CN3791 MPPT + LM2596 5V")
-\t\t(comment 2 "Top-Mounted Solar Blocking Diode D1 + 3x Soil Sensor JST-XH + USB Cam & ADS1115")
+\t\t(comment 1 "MCU: ESP32-S3 N16R8 | Energy: 2x INA226 + CN3791 + BOOST 5V")
+\t\t(comment 2 "Prototype only / Verify charge termination, voltage, temperature and inrush")
 \t)
 \t(lib_symbols
 {chr(10).join(lib_syms)}

@@ -531,6 +531,7 @@ export default function SmartSoilMonitoringApp() {
 
               {activeNav === "alerts" && (
                 <AlertsView
+                  key={`${config.device_id}-${config.battery_profile}-${config.battery_low_alarm}`}
                   alerts={activeAlerts}
                   config={config}
                   deviceStatus={activeDeviceStatus}

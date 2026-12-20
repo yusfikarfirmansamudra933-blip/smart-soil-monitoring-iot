@@ -472,6 +472,8 @@ export function DeviceManagementView({
         {/* Live ESP32 HTTP REST API Telemetry Injector / Tester (Owner Admin Only) */}
         {userRole === "owner_admin" && (
           <TelemetryTesterCard
+            key={`${deviceStatus.device_id}-${config.battery_profile}`}
+            batteryProfile={config.battery_profile}
             deviceId={deviceStatus.device_id}
             apiKey={deviceStatus.api_key}
             onTriggerRefresh={onTriggerRefresh}

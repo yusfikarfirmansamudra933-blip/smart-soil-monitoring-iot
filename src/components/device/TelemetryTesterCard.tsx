@@ -5,12 +5,14 @@
  * Mengirim paket JSON nyata (is_demo: true) dengan X-API-Key ke PostgreSQL.
  */
 
+import { BATTERIES, type BatteryProfile } from "@/lib/battery";
 import React, { useEffect, useState } from "react";
 import { Key, Send } from "lucide-react";
 
 // ─── Props Interface ────────────────────────────────────────────────────────
 
 interface TelemetryTesterCardProps {
+  batteryProfile: BatteryProfile;
   deviceId?: string;
   apiKey?: string;
   onTriggerRefresh: () => void;
@@ -19,6 +21,7 @@ interface TelemetryTesterCardProps {
 // ─── Component ──────────────────────────────────────────────────────────────
 
 export function TelemetryTesterCard({
+  batteryProfile,
   deviceId,
   apiKey,
   onTriggerRefresh,
@@ -29,7 +32,7 @@ export function TelemetryTesterCard({
     soil_moisture: "58.2",
     soil_dms_raw: "2150",
     soil_temperature: "28.4",
-    battery_voltage: "12.6",
+    battery_voltage: String(BATTERIES[batteryProfile].full),
     modem_quota_mb: "420",
     modem_credit_rp: "8500",
     ph_status: "online",
@@ -65,6 +68,7 @@ export function TelemetryTesterCard({
           testPayload.dms_status === "not_connected" ? null : Number(testPayload.soil_dms_raw),
         soil_temperature:
           testPayload.temp_status === "not_connected" ? null : Number(testPayload.soil_temperature),
+        battery_profile: batteryProfile,
         battery_voltage: Number(testPayload.battery_voltage),
         modem_quota_mb:
           testPayload.modem_quota_mb === "" ? null : Number(testPayload.modem_quota_mb),
@@ -222,7 +226,7 @@ export function TelemetryTesterCard({
         </div>
 
         <div className="col-span-2">
-          <label className="block font-semibold mb-1">Tegangan Baterai 12V (Volt)</label>
+          <label className="block font-semibold mb-1">Tegangan Baterai {batteryProfile} (Volt)</label>
           <input
             type="number"
             step="0.1"
