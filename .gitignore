@@ -40,3 +40,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# Local KiCad session locks and chat uploads
+~*.kicad_*.lck
+/.codex-attachments/
